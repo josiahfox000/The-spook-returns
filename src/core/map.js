@@ -78,9 +78,30 @@ export function doorAt(r, x, y) {
   for (const d of DOORS[r]) {
     const dx = Math.abs(x - d.x),
       dy = Math.abs(y - d.y);
-    if (d.side === 'trap' ? dx < 9 && dy < 5 : d.side === 'n' || d.side === 's' ? dx < 15 && dy < 2.5 : dy < 14 && dx < 2.5) return d;
+    if (d.side === 'trap' ? dx < 18 && y > d.y - 16 && y < d.y + 8 : d.side === 'n' || d.side === 's' ? dx < 24 && dy < 5 : dy < 20 && dx < 5) return d;
   }
   return null;
+}
+const OUT = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+/** The door you go through when pushing ax,ay from x,y. Running along a wall past a door doesn't count. */
+export function through(r, x, y, ax, ay) {
+  const d = doorAt(r, x, y);
+  return d && (d.side === 'trap' || ax * OUT[d.side][0] + ay * OUT[d.side][1] > 0.3) ? d : null;
+}
+/** Walk like move(), but pushing at a wall just beside a door slides you into it. */
+export function stride(r, x, y, dx, dy, extra) {
+  for (const d of DOORS[r]) {
+    if (d.side === 'trap') continue;
+    const up = d.side === 'n' || d.side === 's',
+      out = dx * OUT[d.side][0] + dy * OUT[d.side][1],
+      side = up ? dx : dy,
+      off = up ? d.x - x : d.y - y,
+      deep = up ? Math.abs(d.y - y) : Math.abs(d.x - x);
+    if (out <= 0 || deep > 26 || Math.abs(off) > 44 || Math.abs(side) > out || side * off < -0.3 * out * Math.abs(off)) continue;
+    const pull = Math.sign(off) * Math.min(Math.abs(off), out * 0.9);
+    if (Math.abs(pull) > Math.abs(side)) up ? (dx = pull) : (dy = pull);
+  }
+  return move(r, x, y, dx, dy, extra);
 }
 /** Where you stand after going through door d. */
 export function arrive(d) {

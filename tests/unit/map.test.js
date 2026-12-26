@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOMS, KINDS, DISGUISES, FLOOR, doorsOf, doorAt, arrive, move, free, spots, fit, route } from '../../src/core/map.js';
+import { ROOMS, KINDS, DISGUISES, FLOOR, doorsOf, doorAt, arrive, move, free, spots, fit, route, stride, through } from '../../src/core/map.js';
 const all = ROOMS.map((_, i) => i);
 function flood(r, x, y) {
   // walks with the real mover, 4 px at a time
@@ -50,6 +50,24 @@ test('every door and battery spot can be walked to from every door', () => {
     assert.ok(spots(r).length > 20, ROOMS[r].name + ' ' + spots(r).length);
     for (const s of spots(r)) assert.ok(pts.some(([x, y]) => Math.abs(x - s.x) < 5 && Math.abs(y - s.y) < 5), ROOMS[r].name + JSON.stringify(s));
   }
+});
+test('a sloppy push at a door still goes through', () => {
+  const OUT = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+  for (const r of all) for (const d of doorsOf(r).filter((e) => e.side !== 'trap')) for (const off of [-34, -20, 0, 20, 34]) {
+    const [ox, oy] = OUT[d.side];
+    let p = { x: d.x + (oy ? off : -ox * 12), y: d.y + (oy ? -oy * 8 : off) };
+    if (!free(r, p.x, p.y)) continue;
+    let n = 0;
+    while (n < 30 && !through(r, p.x, p.y, ox, oy)) (p = stride(r, p.x, p.y, ox * 2.6, oy * 1.87)), n++;
+    assert.ok(n < 30, `${ROOMS[r].name} ${d.side} from ${off}`);
+  }
+});
+test('running past a door along the wall does not take it, and trapdoors work all over the picture', () => {
+  const n = doorsOf(4).find((d) => d.side === 'n');
+  assert.equal(through(4, n.x, n.y, 1, 0), null);
+  assert.equal(through(4, n.x, n.y, 0, -1), n);
+  const t = doorsOf(0).find((d) => d.side === 'trap');
+  for (const [x, y] of [[-15, 0], [15, 5], [0, -13]]) assert.equal(through(0, t.x + x, t.y + y, 1, 0), t);
 });
 test('walking never ends in furniture or outside', () => {
   let s = 7;

@@ -1,6 +1,6 @@
 // The rules. `s` is plain data, so a checkpoint is just JSON and any phone can pick the game up.
 import { C, CHARS } from './config.js';
-import { ROOMS, DISGUISES, doorAt, arrive, move, spots, fit } from './map.js';
+import { ROOMS, DISGUISES, through, arrive, stride, spots, fit } from './map.js';
 export const VERSION = 1;
 export function newGame(code, owner, seed = 1) {
   return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], flick: {}, trail: [], ev: [], evn: 0 };
@@ -266,8 +266,8 @@ function walk(s, id, p, dt) {
     if (ghost) float(p, ax * v * dt, ay * v * dt * C.depth);
     else {
       const f = s.fake && s.fake.room === p.room ? [s.fake] : [];
-      Object.assign(p, move(p.room, p.x, p.y, ax * v * dt, ay * v * dt * C.depth, f));
-      door(s, p);
+      Object.assign(p, stride(p.room, p.x, p.y, ax * v * dt, ay * v * dt * C.depth, f));
+      door(s, p, ax, ay);
       if (!mon && s.clock - (p.tr || 0) > 0.24) (p.tr = s.clock), s.trail.push({ at: s.clock, room: p.room, x: Math.round(p.x), y: Math.round(p.y), d: p.d });
     }
   }
@@ -292,8 +292,8 @@ export function float(p, dx, dy) {
   if (p.y < 90) r > 0 ? ((p.room -= 3), (p.y = 212)) : (p.y = 90);
   else if (p.y > 216) r < 2 ? ((p.room += 3), (p.y = 94)) : (p.y = 216);
 }
-function door(s, p) {
-  const d = doorAt(p.room, p.x, p.y);
+function door(s, p, ax, ay) {
+  const d = through(p.room, p.x, p.y, ax, ay);
   if (!d || (p.noBack && s.clock < p.noBack.until && p.noBack.side === d.side && p.noBack.room === p.room)) return;
   const a = arrive(d);
   Object.assign(p, { room: a.room, x: a.x, y: a.y, h: [], noBack: { room: a.room, side: a.back.side, until: s.clock + C.doorNoReturn } });

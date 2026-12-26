@@ -1,6 +1,6 @@
 // The part you hold sideways: draws the room, moves you at once, smooths everybody else, and reads your thumbs.
 import { C } from '../core/config.js';
-import { ROOMS, DISGUISES, move } from '../core/map.js';
+import { ROOMS, DISGUISES, stride, through, arrive, doorsOf } from '../core/map.js';
 import { float } from '../core/sim.js';
 import { createRenderer, sprite, VH } from '../gfx/gl.js';
 import { build, lightning } from '../gfx/scene.js';
@@ -17,6 +17,8 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     v = null, // latest view
     me = null, // where I think I am
     hist = [],
+    shut = null, // the door behind me, closed for a moment
+    crossed = { from: -1, at: -1e9, dir: [0, 0] }, // a doorway I took before the referee said so
     buf = [],
     skew = null,
     gap = 70,
@@ -135,7 +137,8 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     const t = performance.now();
     if (!now && t - sentAt < 33) return;
     sentAt = t;
-    const [x, y] = aim();
+    // keep stepping through a doorway for a moment, so letting go of the stick right there can't strand the referee's copy of me
+    const [x, y] = t - crossed.at < 160 ? crossed.dir : aim();
     seq = Math.max(seq + 1, Math.floor(Date.now() / 10) % 1e10);
     if (me) hist.push([seq, me.room, me.x, me.y]);
     if (hist.length > 60) hist.shift();
@@ -204,8 +207,15 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
         k = Math.hypot(ex, ey) > 26 ? 1 : 0.18;
       if (me.room === r) (me.x += ex * k), (me.y += ey * k);
       for (const q of hist) (q[2] += ex * k), (q[3] += ey * k);
+    } else if (h && r === crossed.from && t - crossed.at < 900) {
+      // the referee is a step behind me at a doorway; it will catch up
     } else if (me.room !== r || Math.hypot(me.x - x, me.y - y) > 26) {
-      if (me.room !== r) entered(r);
+      if (me.room !== r) {
+        const b = n.role !== 'ghost' && doorsOf(r).find((e) => e.to === me.room);
+        shut = b ? { room: r, side: b.side, until: t + C.doorNoReturn * 1000 } : null;
+        crossed.from = -1;
+        entered(r);
+      }
       Object.assign(me, { room: r, x, y });
       hist = [];
     }
@@ -258,7 +268,20 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
         const r = me.room;
         float(me, ax * s * dt, ay * s * dt * C.depth);
         if (me.room !== r) buf = [];
-      } else Object.assign(me, move(me.room, me.x, me.y, ax * s * dt, ay * s * dt * C.depth, v.fake ? [{ k: v.fake[0], x: v.fake[1], y: v.fake[2] }] : []));
+      } else {
+        Object.assign(me, stride(me.room, me.x, me.y, ax * s * dt, ay * s * dt * C.depth, v.fake ? [{ k: v.fake[0], x: v.fake[1], y: v.fake[2] }] : []));
+        const d = through(me.room, me.x, me.y, ax, ay);
+        if (d && shut && t < shut.until && shut.room === me.room && shut.side === d.side) {
+          if (!shut.told && t > shut.until - C.doorNoReturn * 1000 + 500) (shut.told = 1), caption('It jammed behind you. Give it a second.');
+        } else if (d) {
+          const a = arrive(d);
+          crossed = { from: me.room, at: t, dir: [ax, ay] };
+          Object.assign(me, { room: a.room, x: a.x, y: a.y });
+          shut = { room: a.room, side: a.back.side, until: t + C.doorNoReturn * 1000 + 300 };
+          buf = [];
+          entered(a.room);
+        }
+      }
       if ((stepT += dt) > 0.32) (stepT = 0), v.role === 'live' && play('step', 0.25, 0, 0.9 + Math.random() * 0.3), v.role === 'mon' && play('stomp', 0.35);
     }
     const same = v.me[0] === me.room;
@@ -362,6 +385,9 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     },
     newRound() {
       me = null;
+      shut = null;
+      crossed.from = -1;
+      crossed.at = -1e9;
       buf = [];
       hist = [];
       $('#cap').className = '';
