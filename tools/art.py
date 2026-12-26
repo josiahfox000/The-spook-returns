@@ -252,6 +252,72 @@ def person(p, face, fr):
 for n, p in P.items():
     for f in 'sfb':
         for i in range(3): spr(f'{n}_{f}{i}', person(p, f, i), 20, 54)
+# ------------------------------------------------------------ AJR mode: the band, as cartoons
+BP = dict(
+ jack=dict(coat='c8902c', lite='f0c050', leg='28304a', hair='5a3820', skin='e4b896', shirt='f4f0e8', cap=1),
+ adam=dict(coat='30508c', lite='5480c4', leg='1c1c26', hair='3a2418', skin='dcae8a', beard='4a2e1c', shirt='d8d4cc', bass=1),
+ ryan=dict(coat='3a7a54', lite='62ac7c', leg='4a3a30', hair='6a4426', skin='e4b896', shirt='f0d275', glass=1, uke=1))
+def bandman(p, face, fr):
+    q = person(p, face, fr); c = Cv(60, 62); x, g = 30, 58; c.A[4:, 10:50] = q.A; c.M[4:, 10:50] = q.M; y = g-(1 if fr else 0); b = lambda x0, y0, x1, y1, k: c.box(x+x0, y+y0, x+x1, y+y1, k)
+    if p.get('cap'):  # trapper hat with the flaps down
+        b(-6, -46, 6, -39, '6a3a24'); b(-5, -48, 5, -45, '7e4a30'); b(-6, -40, 6, -37 if face != 'b' else -34, 'd8c4a0')
+        for k in ((-7, 5) if face != 's' else (-4,)): b(k, -39, k+(2 if face != 's' else 4), -29, '6a3a24'); b(k, -31, k+(2 if face != 's' else 4), -28, 'd8c4a0')
+    else:  # big curls
+        r = 5 if p.get('uke') else 3
+        for i in range(9): a = math.pi*(1+i/8); c.oval(x+math.cos(a)*5-(face == 's'), y-39+math.sin(a)*4, r*.62, r*.62, p['hair'] if i % 2 else '8a5c36' if p.get('uke') else '4c3020')
+    for key, wood, lite, r, n in (('bass', 'a83040', 'd85a60', 7, 19), ('uke', 'b87838', 'e0a860', 5, 11)):
+        if not p.get(key): continue
+        if face == 'b':
+            for i in range(20): b(-7+i*14//20, -30+i, -5+i*14//20, -29+i, '1c1410')
+            continue
+        o = 3 if face == 's' else 0
+        for i in range(n*2): c.put((np.abs(c.x-(x+o+2+i*.5)) < 1.1) & (np.abs(c.y-(y-20-i*.3)) < 1.3), '3a2418')
+        c.oval(x+o+2+n, y-20-n*.6, 2.4, 2, wood); c.oval(x+o-3, y-18, r, r*.72, wood); c.oval(x+o+1, y-20, r*.7, r*.55, wood); c.oval(x+o-4, y-20, r*.5, r*.3, lite); c.oval(x+o, y-19, 1.6, 1.4, '1c1410')
+        b(o+8, -26 if key == 'bass' else -25, o+11, -22, p['skin']); b(o-2, -20+(fr == 1)*2, o+1, -17+(fr == 1)*2, p['skin'])
+    if face == 'f': b(-3, -33, 3, -31, 'fffaf0'); b(-3, -34, -2, -33, 'fffaf0'); b(2, -34, 3, -33, 'fffaf0')
+    if face == 's': b(1, -33, 4, -31, 'fffaf0')
+    m = c.M; o = np.zeros_like(m); o[1:] |= m[:-1]; o[:-1] |= m[1:]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]; c.put(o & ~m, '08060a'); return c
+for n, p in BP.items():
+    for f in 'sfb':
+        for i in range(3): spr(f'{n}_{f}{i}', bandman(p, f, i), 30, 58)
+for f, xs in (('s', (2,)), ('f', (-3, 1))):  # eyes that shine in the dark
+    c = Cv(16, 8)
+    for k in xs: c.box(8+k, 2, 10+k, 5, 'fffbe0'); c.box(8+k, 3, 9+k, 4, 'd02030')
+    spr(f'bandeyes_{f}', c, 8, 39)
+def bandface(n, p, bg):
+    c = Cv(320, 222, seed=9); T = c.tube; X = 160; r = np.hypot((c.x-X)/1.2, c.y-120); a = np.arctan2(c.y-120, c.x-X); c.put(c.y >= 0, '060408')
+    c.put((np.sin(a*14) > 0) & (r > 40), rmp(ramp('0a0610', bg[0], bg[1]), np.clip(r/230+c.N2*.15-.1, 0, 1)))
+    sk = ramp('3a1c18', '7a4634', 'b87858', 'e0a884', 'f4ccaa', 'ffe4c8'); hr = ramp('140a08', '2a1610', p['hair'], '9a6a40')
+    T([(X, 190, 34), (X, 260, 50)], sk); T([(X-120, 250, 50), (X, 236, 34), (X+120, 250, 50)], ramp('0a0a10', p['coat'], p['lite']))
+    if not p.get('cap'):
+        for i in range(26): q = math.pi*(.93+1.14*i/25); R = 84+(i % 3)*9; T([(X+math.cos(q)*R, 88+math.sin(q)*R*.82, 21 if p.get('uke') else 14)]*2, hr, tex=c.N3, tw=.5)
+    for d in (1, -1): T([(X+d*80, 98, 13), (X+d*78, 116, 9)], sk, amb=.05)
+    T([(X, 74, 72), (X, 110, 74), (X, 146, 62)], sk, amb=.2, tw=.16)
+    if p.get('beard'):
+        for i in range(60): q = math.pi*(-.06+1.12*i/59); T([(X+math.cos(q)*68, 128+math.sin(q)*64, 11)]*2, hr, tex=c.N3, tw=.6)
+    if p.get('cap'):
+        fur = ramp('6a5038', 'a88a64', 'd8c4a0', 'f4e8cc'); hat = ramp('24100a', '4a2616', '6a3a24', '8e5636')
+        T([(X-46, 26, 44), (X, 12, 50), (X+46, 26, 44)], hat)
+        for d in (1, -1): T([(X+d*84, 56, 20), (X+d*92, 130, 22), (X+d*84, 168, 15)], hat); T([(X+d*82, 60, 13), (X+d*84, 160, 12)], fur, tex=c.N3, tw=.8)
+        for i in range(24): T([(X-88+i*7.6, 44-math.sin(i/23*math.pi)*10, 14)]*2, fur, tex=c.N3, tw=.8)
+    else:
+        for row in range(3):
+            for i in range(13): u = i/12*2-1; T([(X+u*(40+row*12), 2+row*13+u*u*18, 17)]*2, hr, tex=c.N3, tw=.5)
+        for i in range(15): u = i/14*2-1; T([(X+u*66, 36+u*u*20, 16 if p.get('uke') else 11)]*2, hr, tex=c.N3, tw=.5)
+    for d in (1, -1):
+        e = X+d*33; c.oval(e, 92, 27, 25, '2a100c'); c.oval(e, 92, 24, 22, 'fffbf0')
+        for k in range(7): q = k*.9+d; T([(e+math.cos(q)*22, 92+math.sin(q)*20, .9), (e+math.cos(q+.25)*13, 92+math.sin(q+.25)*12, .6)], ramp('d04040', 'd04040'))
+        c.oval(e-d*4, 94, 7, 7, '3a6a8a'); c.oval(e-d*4, 94, 3.4, 3.4, '050305'); c.oval(e-d*4-2, 91, 1.6, 1.6, 'ffffff')
+        T([(X+d*14, 66, 5), (X+d*40, 56, 5.5), (X+d*58, 66, 3)], hr, tex=c.N3)
+        if p.get('glass'): c.put(c.ell(e, 92, 31, 29) & ~c.ell(e, 92, 27, 25), '1c1410')
+    if p.get('glass'): c.box(X-4, 88, X+4, 92, '1c1410')
+    T([(X, 98, 7), (X-1, 118, 10)], sk, amb=.25)
+    k = c.y-(136-((c.x-X)/58)**2*16); mo = (k > 0) & c.ell(X, 138, 62, 58); c.put(c.ell(X, 138, 66, 62) & (k > -4), '7a2a2a'); c.put(mo, '1a0408'); c.put(mo & c.ell(X, 194, 34, 22), 'c84858')
+    for i in range(-7, 7):
+        z = (c.x >= X+i*8.4) & (c.x < X+i*8.4+7.4); c.put(mo & z & (k < 17), 'fff8e4'); c.put(mo & z & (k >= 14) & (k < 17), 'd0c4a8')
+        c.put(mo & z & (((c.x-X)/60)**2+((c.y-138)/45)**2 > 1), 'f0e6cc')
+    Image.fromarray(np.clip(c.A, 0, 255).astype('uint8')).quantize(96, dither=0).save(f'{OUT}/face_{n}.png', optimize=True)
+for (n, p), bg in zip(BP.items(), (('5a1030', 'c02860'), ('102a6a', '2a64d0'), ('6a4a08', 'e0a820'))): bandface(n, p, bg)
 # ------------------------------------------------------------ the Spook
 PL = ramp('050307', '0a060c', '110912', '190d1b', '241327', '36203a', '54385a'); AN = ramp('0a0509', '140912', '200e1b', '2e1626', '40223a'); SK = ramp('1c1422', '35283d', '55455e', '78667f', '9a88a0')
 BLK = ramp('08040a', '08040a')

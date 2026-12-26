@@ -13,6 +13,8 @@ Items marked **(my call)** were not discussed. They are proposals, open to chang
 
 > **Added at Josiah's request: a TV or computer can watch.** It joins with the code, takes no seat and never referees. It shows all nine rooms, every living player, their flashlights and lit lanterns. It is never sent the Spook. Left out so it can't give the Spook or the lanterns away (my call): ghosts, a disguise popping, and unlit lanterns. Known hole: whoever is the Spook can look at the TV too.
 
+> **Added at Josiah's request: AJR mode.** Nobody is the Spook. Three CPU band members hunt everybody, and Thirsty (Apple's preview, streamed) gets louder the closer the nearest one is, up to a jump scare with the face of whoever caught you. My calls: 3 rounds, one person is enough to play, each of them is slower than a player, fewer lanterns, and the gramophone is off.
+
 ## Why, and what good looks like
 
 Josiah runs family and friend game nights and has already made Bible Bash, Deep Spot, Needle Drop and Letter Drop. Those need a TV. This one needs only phones.

@@ -1,9 +1,9 @@
 // The rules. `s` is plain data, so a checkpoint is just JSON and any phone can pick the game up.
-import { C, CHARS } from './config.js';
+import { C, CHARS, BAND } from './config.js';
 import { ROOMS, DISGUISES, FRONT, through, arrive, stride, spots, fit, sees, atFront } from './map.js';
-export const VERSION = 3;
+export const VERSION = 4;
 export function newGame(code, owner, seed = 1) {
-  return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], lamps: [], lampPend: [], need: 0, open: 0, flick: {}, trail: [], ev: [], evn: 0 };
+  return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mode: '', band: [], mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], lamps: [], lampPend: [], need: 0, open: 0, flick: {}, trail: [], ev: [], evn: 0 };
 }
 function rnd(s) {
   s.rng = (s.rng + 0x6d2b79f5) >>> 0;
@@ -57,6 +57,15 @@ function removeSeat(s, id) {
   delete s.p[id];
   s.seats = s.seats.filter((i) => i !== id);
 }
+/** The host picks who does the hunting: one of us ('') or the band ('ajr'). */
+export function setMode(s, by, mode) {
+  if (s.ph !== 'lobby' || !s.p[by]) return 'no';
+  if (!mayStart(s, by)) return 'owner';
+  s.mode = mode === 'ajr' ? 'ajr' : '';
+  return null;
+}
+/** The band are CPUs, so even one person can play. */
+export const fewest = (s) => (s.mode ? 1 : C.minPlayers);
 /** Every person is out and only CPUs are still playing. */
 export const skipping = (s) => s.ph === 'hunt' && s.idle > C.skipAfter;
 /** Add a player, or bring one back. Returns why not, or null. */
@@ -77,7 +86,7 @@ export function join(s, id, { name, ch } = {}) {
   if (used.includes(ch) || !CHARS.some((c) => c.id === ch)) ch = CHARS.find((c) => !used.includes(c.id)).id;
   s.seats.push(id);
   s.p[id] = { ...NEW, name, ch, h: [] };
-  if (s.ph !== 'lobby' && s.ph !== 'over') s.order.push(id), s.rounds++; // came late: haunts this round, plays the next
+  if (!s.mode && s.ph !== 'lobby' && s.ph !== 'over') s.order.push(id), s.rounds++; // came late: haunts this round, plays the next
   return null;
 }
 export function choose(s, id, ch) {
@@ -100,13 +109,14 @@ export function start(s, id) {
   if (s.ph !== 'lobby' || !s.p[id]) return 'no';
   if (!mayStart(s, id)) return 'owner';
   const on = online(s);
-  if (on.length < C.minPlayers) return 'few';
+  if (on.length < fewest(s)) return 'few';
   for (const i of s.seats) s.p[i].score = s.p[i].caught = s.p[i].gain = 0;
   s.order = s.seats.filter((i) => around(s, i));
   for (let i = s.order.length - 1; i > 0; i--) {
     const j = Math.floor(rnd(s) * (i + 1));
     [s.order[i], s.order[j]] = [s.order[j], s.order[i]];
   }
+  if (s.mode) s.order = Array.from({ length: C.bandRounds }, (_, i) => i); // nobody takes turns, so just count rounds
   s.defer = {};
   s.round = 0;
   s.rounds = s.order.length;
@@ -126,7 +136,10 @@ function phase(s, ph) {
 function nextRound(s) {
   s.mon = null;
   s.note = '';
-  while (s.order.length) {
+  s.band = [];
+  const more = s.mode && s.order.length > 0;
+  if (s.mode) s.order.shift();
+  else while (s.order.length) {
     const id = s.order.shift();
     if (around(s, id)) {
       s.mon = id;
@@ -135,12 +148,12 @@ function nextRound(s) {
     if (s.p[id] && !s.defer[id] && s.order.some((o) => around(s, o))) (s.defer[id] = 1), s.order.push(id);
     else s.rounds--;
   }
-  if (!s.mon || s.seats.filter((id) => around(s, id)).length < 2) {
+  if (s.mode ? !more || !s.seats.some((id) => around(s, id) && !s.p[id].cpu) : !s.mon || s.seats.filter((id) => around(s, id)).length < 2) {
     s.mon = null;
     return phase(s, 'over');
   }
   s.round++;
-  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, idle: 0, flick: {}, trail: [], pend: [], lamps: [], lampPend: [], open: 0, ev: [], swing: 0 });
+  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, idle: 0, beat: 0, flick: {}, trail: [], pend: [], lamps: [], lampPend: [], open: 0, ev: [], swing: 0 });
   const S = spots(4),
     used = [];
   for (const id of s.seats) {
@@ -158,10 +171,13 @@ function nextRound(s) {
     used.push(at);
     Object.assign(p, { room: 4, x: at.x, y: at.y, d: Math.PI / 2, mv: 0, lit: p.alive && id !== s.mon, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, h: [] });
   }
+  // on stage in the middle of the hall until the music starts
+  if (s.mode) s.band = BAND.map((_, k) => ({ room: 4, x: 200 + k * 40, y: 172, d: 1.57, mv: 0, stun: 0, noBack: null, safe: 0, safeOk: 0, h: [], in: null }));
   s.batts = [];
   const rooms = ROOMS.map((_, i) => i).filter((i) => i !== 4);
   for (let i = 0; i < C.batteries; i++) addBattery(s, rooms.splice(Math.floor(rnd(s) * rooms.length), 1)[0]);
-  s.need = C.lampNeed[Math.min(living(s).length, C.lampNeed.length - 1)];
+  const need = s.mode ? C.bandNeed : C.lampNeed;
+  s.need = need[Math.min(living(s).length, need.length - 1)];
   for (let i = 0; i < C.lampsOut; i++) addLamp(s);
   phase(s, 'reveal');
 }
@@ -306,19 +322,21 @@ export function step(s, dt) {
   }
   if (s.ph === 'reveal') return void (s.pt >= C.reveal && phase(s, 'head'));
   for (const id of s.seats) walk(s, id, s.p[id], dt);
+  for (const b of s.band) prowl(s, b, dt);
   if (s.ph === 'head') {
     if (!living(s).length) return finish(s, 'empty');
     return void (s.pt >= C.headStart && phase(s, 'hunt'));
   }
-  s.idle = s.p[s.mon].cpu && !living(s).some((id) => !s.p[id].cpu) ? (s.idle || 0) + dt : 0;
-  if (s.fake) {
+  s.idle = (s.mode || s.p[s.mon].cpu) && !living(s).some((id) => !s.p[id].cpu) ? (s.idle || 0) + dt : 0;
+  if (s.mode) s.band.forEach((b, k) => s.clock >= b.stun && grab(s, b, k));
+  else if (s.fake) {
     if (s.pop && s.clock >= s.pop) {
       s.fake = null;
       s.pop = 0;
       s.hideOk = s.clock + C.hideWait;
       emit(s, 'boo', { room: s.p[s.mon].room });
     } else if (!s.pop && s.clock - s.hideAt >= C.hideMax - C.popOut) s.pop = s.clock + C.popOut;
-  } else if (s.clock >= s.stun) grab(s);
+  } else if (s.clock >= s.stun && s.p[s.mon].on) grab(s, s.p[s.mon]);
   for (const b of s.pend.filter((b) => s.clock >= b.at)) {
     const taken = s.batts.map((x) => x.room);
     addBattery(s, pick(s, ROOMS.map((_, i) => i).filter((i) => i !== b.from && !taken.includes(i))));
@@ -326,7 +344,8 @@ export function step(s, dt) {
   s.pend = s.pend.filter((b) => s.clock < b.at);
   lanterns(s, dt);
   s.trail = s.trail.filter((t) => s.clock - t.at < C.sniffTrail);
-  if (!living(s).length || (C.hunt && s.pt >= C.hunt)) finish(s, s.seats.some((id) => s.p[id].esc) ? 'escaped' : 'all');
+  s.beat = living(s).length ? 0 : (s.beat || 0) + dt;
+  if (s.beat > C.lastBeat || (C.hunt && s.pt >= C.hunt)) finish(s, s.seats.some((id) => s.p[id].esc) ? 'escaped' : 'all');
 }
 function walk(s, id, p, dt) {
   const [ax, ay] = p.in || [0, 0],
@@ -363,6 +382,18 @@ function walk(s, id, p, dt) {
     }
   }
 }
+/** One of the band walks the way its brain points. */
+function prowl(s, b, dt) {
+  const [ax, ay] = b.in || [0, 0],
+    v = C.playerSpeed * C.bandEdge;
+  b.mv = 0;
+  b.h = [...(b.h || []), [s.clock, b.room, b.x, b.y]].filter((h) => s.clock - h[0] <= C.catchLook + 0.05);
+  if (s.ph !== 'hunt' || s.clock < b.stun || !(ax || ay)) return;
+  b.d = +Math.atan2(ay, ax).toFixed(2);
+  b.mv = 1;
+  Object.assign(b, stride(b.room, b.x, b.y, ax * v * dt, ay * v * dt * C.depth));
+  door(s, b, ax, ay);
+}
 export function float(p, dx, dy) {
   p.x += dx;
   p.y += dy;
@@ -381,19 +412,16 @@ function door(s, p, ax, ay) {
   if (s.clock >= p.safeOk) (p.safe = s.clock + C.doorSafe), (p.safeOk = p.safe + C.doorSafeAgain);
 }
 const touch = (m, room, x, y) => m.room === room && Math.hypot(m.x - x, (m.y - y) * 1.4) < C.catchDist;
-function grab(s) {
-  const m = s.p[s.mon];
-  if (!m.on) return;
+function grab(s, m, by) {
   for (const id of living(s)) {
     const p = s.p[id];
     if (s.clock < p.safe || !touch(m, p.room, p.x, p.y)) continue;
     const then = p.h[0];
     if (!then || s.clock - then[0] < C.catchLook - 0.04 || !touch(m, then[1], then[2], then[3])) continue;
     out(s, id, 1);
-    m.gain += C.perCatch;
-    m.score += C.perCatch;
-    s.stun = s.clock + C.catchPause;
-    emit(s, 'caught', { i: s.seats.indexOf(id), room: p.room });
+    if (by === undefined) (m.gain += C.perCatch), (m.score += C.perCatch), (s.stun = s.clock + C.catchPause);
+    else m.stun = s.clock + C.bandPause;
+    emit(s, 'caught', { i: s.seats.indexOf(id), room: p.room, ...(by !== undefined && { by }) });
     return;
   }
 }
@@ -404,7 +432,8 @@ export function checkpoint(s, extra = {}) {
     const { h, in: _, ...q } = s.p[id];
     p[id] = { ...q, x: +q.x.toFixed(1), y: +q.y.toFixed(1), bat: +q.bat.toFixed(3) };
   }
-  return JSON.stringify({ ...s, clock: +s.clock.toFixed(2), pt: +s.pt.toFixed(2), p, trail: [], ...extra });
+  const band = s.band.map(({ h, in: _, ...b }) => ({ ...b, x: +b.x.toFixed(1), y: +b.y.toFixed(1) }));
+  return JSON.stringify({ ...s, band, clock: +s.clock.toFixed(2), pt: +s.pt.toFixed(2), p, trail: [], ...extra });
 }
 /** Carry on from another phone's checkpoint. Everybody counts as away until they turn up. */
 export function resume(json, id) {

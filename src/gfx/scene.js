@@ -1,4 +1,5 @@
 // Turns "what this phone sees" into sprites and lights.
+import { BAND } from '../core/config.js';
 import { ROOMS, KINDS, FRONT, doorsOf } from '../core/map.js';
 const FLAMES = { candles: [[-9, 52], [0, 50], [9, 52]], table: [[-9, 50], [0, 49], [9, 50]], desk: [[39, 42]] };
 const block = (i) => [i.x - KINDS[i.k].w / 2 + 1, i.y - KINDS[i.k].d + 0.5, i.x + KINDS[i.k].w / 2 - 1, i.y - 1];
@@ -47,7 +48,7 @@ export function build(v, t) {
   for (const i of solid) {
     const shake = i.fake && v.pop ? Math.sin(t * 70) * 2 : 0;
     sp.push({ n: i.k, x: i.x + shake, y: i.y });
-    if (i.k === 'gramophone') for (const o of [0, 0.5]) {
+    if (i.k === 'gramophone' && !v.band) for (const o of [0, 0.5]) {
       const u = (t * 0.45 + o) % 1; // notes drifting out of the horn
       sp.push({ n: 'note', x: i.x - 14 - u * 12 + Math.sin(u * 9 + o * 6) * 3, y: i.y - 40 - u * 26, g: i.y + 0.1, glow: 1 });
     }
@@ -90,6 +91,16 @@ export function build(v, t) {
     sp.push({ n: `spook_${b ? 'b' : 's'}${walk(m)}`, x, y: m.y, flip: right });
     if (!b) sp.push({ n: 'eyes', x, y: m.y + 2, g: m.y + 0.1, glow: 1, flip: right });
     glows.push([m.x, m.y + 3, 55, 60, 0.7, 0.55, 0.95, v.role === 'mon' ? 0.5 : 0.4]);
+  }
+  for (const b of v.band || []) {
+    const f = face(b.d),
+      flip = f === 's' && Math.cos(b.d) < 0,
+      beat = Math.abs(Math.sin(t * 5.9 + b.k)), // bobbing along, even standing still
+      y = b.y - (b.mv ? 0 : beat * 2),
+      L = BAND[b.k].light;
+    sp.push({ n: `${BAND[b.k].id}_${f}${walk(b)}`, x: b.x + (b.stun ? Math.sin(t * 30) : 0), y, g: b.y, flip });
+    if (f !== 'b') sp.push({ n: 'bandeyes_' + f, x: b.x, y: y - (b.mv && walk(b) ? 1 : 0), g: b.y + 0.1, glow: 1, flip });
+    glows.push([b.x, b.y + 3, 30, 105, ...L, 0.75 + 0.55 * beat]);
   }
   for (const [x, y, d, age] of v.sniff || []) glows.push([x, y, 0, 15, 1, 0.25, 0.2, 1.6 * (1 - age / 18)]);
   sp.sort((a, b) => (a.g ?? a.y) - (b.g ?? b.y));

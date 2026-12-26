@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, join, start, step, input } from '../../src/core/sim.js';
-import { botInput } from '../../src/core/bot.js';
+import { newGame, join, start, step, input, setMode } from '../../src/core/sim.js';
+import { botInput, bandThink } from '../../src/core/bot.js';
 function lcg(s) { return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
 export function play(n, games, seed = 5) {
   const rnd = lcg(seed), catches = [], notes = {};
@@ -50,3 +50,21 @@ test('64 bot rounds with 8 players: about half get caught, half get out', () => 
   assert.ok(r.mean >= 2.3 && r.mean <= 4.5, String(r.mean));
 });
 test('small groups finish too', () => { const r = play(3, 5); assert.equal(r.rounds, 15); console.log(r.mean); });
+test('AJR mode: the band is beatable but dangerous, and never gets stuck', () => {
+  const rnd = lcg(9); let caught = 0, seats = 0, rounds = 0, walking = 0, still = 0;
+  for (let g = 0; g < 7; g++) {
+    const s = newGame('AJRB', 'p0', g + 3), mem = {}, bm = [{}, {}, {}], n = [1, 3, 5][g % 3];
+    for (let i = 0; i < n; i++) join(s, 'p' + i, { name: 'Bot' + i }), (mem['p' + i] = {});
+    setMode(s, 'p0', 'ajr'); start(s, 'p0');
+    let was = '', at = [];
+    for (let t = 0; s.ph !== 'over'; t++) {
+      if (t % 4 === 0) { for (const id of s.seats) input(s, id, botInput(s, id, mem[id], rnd)); s.band.forEach((b, k) => bandThink(s, k, bm[k], rnd)); }
+      step(s, 1 / 30);
+      if (s.ph === 'hunt' && t % 24 === 0) { s.band.forEach((b, k) => { const o = at[k]; if (o && o.mv && b.mv && o.room === b.room) { walking++; if (Math.hypot(b.x - o.x, b.y - o.y) < 5) still++; } }); at = s.band.map((b) => ({ ...b })); }
+      if (s.ph === 'score' && was !== 'score') { rounds++; seats += n; caught += s.seats.filter((i) => s.p[i].caught).length; }
+      was = s.ph; assert.ok(t < 60 * 60 * 30, 'game ends');
+    }
+  }
+  console.log(`caught ${caught} of ${seats}, stuck ${still} of ${walking}`);
+  assert.equal(rounds, 21); assert.ok(caught / seats > 0.35 && caught / seats < 0.85); assert.ok(still / walking < 0.05);
+});

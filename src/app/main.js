@@ -1,7 +1,7 @@
 // Screens: home, lobby, the game, scores.
 import QR from 'qrcode';
 import { C, CHARS } from '../core/config.js';
-import { cleanName } from '../core/sim.js';
+import { cleanName, fewest } from '../core/sim.js';
 import { openTransport } from '../net/index.js';
 import { createSession, lookup } from '../net/session.js';
 import { createPlay } from './play.js';
@@ -282,7 +282,7 @@ function tvWho() {
   const lobby = ph === 'lobby',
     html = room.seats.map((i) => ({ i, ...room.p[i] })).map((p) => `<li class="${p.on ? '' : 'off'}">${pic(p.ch + '_f0', 1)}<b>${esc(p.name)}</b></li>`).join('');
   if (lobby && $('#tvpeople').innerHTML !== html) $('#tvpeople').innerHTML = html;
-  $('#tvhint').textContent = room.seats.length < C.minPlayers ? 'Scan to join on your phone.' : 'Scan to join, or start the night from the host\'s phone.';
+  $('#tvhint').textContent = room.seats.length < fewest(room) ? 'Scan to join on your phone.' : 'Scan to join, or start the night from the host\'s phone.';
 }
 let qrFor = '';
 function lobby() {
@@ -304,8 +304,14 @@ function lobby() {
   const c = CHARS.find((c) => c.id === me.ch);
   $('#charname').textContent = `${c.name}, ${c.job}`;
   $('#start').hidden = !boss;
-  $('#start').disabled = on < C.minPlayers;
-  $('#start').textContent = on < C.minPlayers ? `Need ${C.minPlayers - on} more` : 'Start the night';
+  const need = fewest(r) - on;
+  $('#start').disabled = need > 0;
+  $('#start').textContent = need > 0 ? `Need ${need} more` : r.mode ? 'Start the show' : 'Start the night';
+  document.querySelectorAll('#modes button').forEach((b) => {
+    b.setAttribute('aria-pressed', b.dataset.mode === (r.mode || ''));
+    b.disabled = !boss;
+  });
+  $('#modewhat').textContent = r.mode ? 'Three crazy band members hunt all of you. The louder the song, the closer they are. Play with friends or alone.' : 'One of you is the Spook each round. Everybody gets a turn.';
   $('#waiting').hidden = boss;
 }
 $('#chars').innerHTML = CHARS.map((c) => `<button data-ch="${c.id}" aria-label="${c.name}, ${c.job}">${pic(c.id + '_f0', 1.3)}</button>`).join('');
@@ -315,6 +321,12 @@ $('#chars').onclick = (e) => {
   store.set('ch', b.dataset.ch);
   play('click', 0.6);
   S.send({ t: 'ch', ch: b.dataset.ch });
+};
+$('#modes').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b || !S) return;
+  play('click', 0.6);
+  S.send({ t: 'mode', mode: b.dataset.mode });
 };
 $('#cpu').onclick = () => {
   play('click', 0.6);
@@ -348,7 +360,7 @@ function scores() {
   const top = list[0]?.score ?? 0,
     win = list.filter((p) => p.score === top);
   $('#shead').textContent = over ? (win.length > 1 ? 'A shared victory' : `${win[0].name} wins`) : { all: 'Nobody made it', escaped: 'They got out', cancelled: 'The Spook vanished', empty: 'Everybody left' }[r.note] || 'Round over';
-  $('#ssub').textContent = over ? `${win.map((p) => p.name).join(' and ')} with ${top} points.` : r.note === 'cancelled' ? 'No points this round. Their turn moves to the end.' : mon ? `${mon.name} was the Spook and caught ${n}. ${list.filter((p) => p.esc).length} got out.` : '';
+  $('#ssub').textContent = over ? `${win.map((p) => p.name).join(' and ')} with ${top} points.` : r.note === 'cancelled' ? 'No points this round. Their turn moves to the end.' : r.mode ? `The band caught ${n}. ${list.filter((p) => p.esc).length} got out.` : mon ? `${mon.name} was the Spook and caught ${n}. ${list.filter((p) => p.esc).length} got out.` : '';
   $('#list').innerHTML = list.map((p) => `<li class="${p.i === S.me ? 'me' : ''} ${p.on ? '' : 'off'}">${pic(p.ch + '_f0', 1)}<b>${esc(p.name)}</b><span>${over ? '' : p.i === r.mon ? (r.note === 'cancelled' ? '' : `Spook +${p.gain}`) : p.alive || p.gain || p.esc ? `${p.caught ? 'Caught' : p.esc ? 'Escaped' : p.alive ? 'Survived' : 'Left'} +${p.gain}` : p.caught ? 'Caught +0' : ''}</span><strong>${p.score}</strong></li>`).join('');
   $('#snext').hidden = over;
   $('#sbtns').hidden = !over;

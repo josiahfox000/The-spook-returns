@@ -82,6 +82,7 @@ export function createSession({ T, name, ch, watch = false, times = {} }) {
     if (m.t === 'join') tvs.delete(id), fail(id, G.join(game, id, m));
     else if (m.t === 'ch') fail(id, G.choose(game, id, m.ch));
     else if (m.t === 'start') fail(id, G.start(game, id));
+    else if (m.t === 'mode') fail(id, G.setMode(game, id, m.mode));
     else if (m.t === 'cpu') fail(id, G.addCpu(game, id));
     else if (m.t === 'nocpu') fail(id, G.dropCpu(game, id, m.id));
     else if (m.t === 'again') G.again(game, id);

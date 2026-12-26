@@ -1,10 +1,10 @@
 // The part you hold sideways: draws the room, moves you at once, smooths everybody else, and reads your thumbs.
-import { C } from '../core/config.js';
+import { C, BAND } from '../core/config.js';
 import { ROOMS, DISGUISES, FRONT, stride, through, arrive, doorsOf, route } from '../core/map.js';
 import { float, shines } from '../core/sim.js';
 import { createRenderer, sprite, VH } from '../gfx/gl.js';
 import { build, lightning } from '../gfx/scene.js';
-import { play, setWind, gramophone, gramStop } from './audio.js';
+import { play, setWind, gramophone, gramStop, fetchSong } from './audio.js';
 const $ = (s) => document.querySelector(s);
 const angle = (a, b, k) => a + (((((b - a) % 6.283185) + 9.424778) % 6.283185) - 3.141593) * k;
 const buzz = (p) => navigator.vibrate?.(p);
@@ -41,6 +41,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     portrait = false,
     secs = -1,
     was = {};
+  const faces = { spook: 'art/face.png' };
   // ---- layout. If the phone is upright we lay the stage on its side, so rotation lock doesn't matter.
   function fit() {
     const w = innerWidth,
@@ -167,10 +168,10 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       evn = e.n;
       const p = e.i !== undefined && seat(e.i);
       if (e.k === 'caught') {
-        if (room.seats[e.i] === myPid) scare();
+        if (room.seats[e.i] === myPid) scare(e.by);
         else {
           play('scream', e.room === me?.room ? 0.9 : 0.5, side(e.room));
-          caption(v.role === 'mon' ? `You got ${p.name}!` : `The Spook got ${p.name}`);
+          caption(v.role === 'mon' ? `You got ${p.name}!` : `${e.by === undefined ? 'The Spook' : BAND[e.by].name} got ${p.name}`);
           buzz(80);
         }
       } else if (e.k === 'knock') play('knock', e.room === me?.room ? 1 : 0.6, side(e.room)), caption(`KNOCK KNOCK... ${ROOMS[e.room].name}`);
@@ -186,8 +187,11 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       } else if (e.k === 'nofit') caption('No room to hide here');
     }
   }
-  function scare() {
+  const FACE = $('#scare img');
+  function scare(by) {
     scareT = performance.now();
+    FACE.src = faces[by] || faces.spook;
+    gramStop(); // dead silence, then the shriek
     const f = $('#scare');
     f.className = soft() ? 'soft' : 'hard';
     play('shriek', soft() ? 0.25 : 1);
@@ -234,7 +238,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
   }
   function entered(r) {
     $('#where').textContent = ROOMS[r].name;
-    if (r === G_ROOM && v.role !== 'ghost') caption('The gramophone is playing...');
+    if (r === G_ROOM && !v.band && v.role !== 'ghost') caption('The gramophone is playing...');
     const w = $('#where');
     w.classList.remove('go');
     void w.offsetWidth;
@@ -246,7 +250,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
   }
   // ---- every frame
   function smooth() {
-    if (!buf.length) return { who: [], mon: null };
+    if (!buf.length) return { who: [], mon: null, band: [] };
     const t = (performance.now() - skew) / 1000 - Math.min(0.3, Math.max(0.09, (gap * 1.5) / 1000));
     let b = buf.length - 1;
     while (b > 0 && buf[b - 1].c >= t) b--;
@@ -257,6 +261,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     const N = buf.at(-1);
     return {
       who: B.who.map((q) => ({ ...mix(A.who.find((p) => p[0] === q[0])?.slice(1), q.slice(1)), lit: q[5], ghost: q[6], ch: seat(q[0])?.ch || 'percy' })),
+      band: (B.band || []).map((q) => ({ ...mix(A.band?.find((p) => p[0] === q[0])?.slice(1), q.slice(1)), k: q[0], stun: q[5] })),
       mon: N.fake ? null : B.mon && { ...mix(A.mon, B.mon), stun: B.mon[4] },
     };
   }
@@ -297,7 +302,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     const same = v.me[0] === me.room;
     const o = smooth();
     gfx.draw(
-      build({ room: me.room, role: v.role, c: v.c, me: { ...me, ch: room?.p[myPid]?.ch || 'percy', lit: v.lit && v.role === 'live', low: v.bat < 0.15 }, who: same ? o.who : [], mon: same ? o.mon : null, fake: same ? v.fake : null, pop: v.pop, bt: same ? v.bt : [], lt: same ? v.lt : [], open: v.open, flick: same && v.flick, sniff: same ? v.sniff : null, stun: v.stun }, t / 1000),
+      build({ room: me.room, role: v.role, c: v.c, me: { ...me, ch: room?.p[myPid]?.ch || 'percy', lit: v.lit && v.role === 'live', low: v.bat < 0.15 }, who: same ? o.who : [], mon: same ? o.mon : null, band: v.band && (same ? o.band : []), fake: same ? v.fake : null, pop: v.pop, bt: same ? v.bt : [], lt: same ? v.lt : [], open: v.open, flick: same && v.flick, sniff: same ? v.sniff : null, stun: v.stun }, t / 1000),
     );
     const z = lightning(v.c);
     if (z > 0 && !zapped) (zapped = 1), setTimeout(() => on && play('thunder', 0.55), 500);
@@ -313,6 +318,12 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
   let stompAt = 0;
   // The Ballroom gramophone: loud beside it, muffled through the walls, gone three rooms away.
   function music() {
+    if (v.th) {
+      // AJR mode: the closer they are, the louder and clearer it gets
+      if (performance.now() - scareT < 1500) return;
+      const [k, pan] = v.th;
+      return gramophone(v.c, k * (v.role === 'live' ? 1 : 0.45), 350 + 15000 * k * k, pan, 'ajr');
+    }
     const far = Math.abs((me.room % 3) - (G_ROOM % 3)) + Math.abs(((me.room / 3) | 0) - ((G_ROOM / 3) | 0)),
       d = Math.hypot(me.x - G_AT.x, (me.y - G_AT.y) * 1.4);
     gramophone(v.c, far ? [0, 0.16, 0.06, 0.015][Math.min(3, far)] : 0.75 - 0.35 * Math.min(1, d / 300), far ? 1100 / far : 5200, far ? side(G_ROOM) : Math.max(-0.7, Math.min(0.7, (G_AT.x - me.x) / 300)));
@@ -324,7 +335,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       live = v.role === 'live';
     const way = v.open && route(me.room, FRONT.room);
     set($('#clock'), 'text', !hunt ? `0:${String(left).padStart(2, '0')}` : v.open ? (live ? 'RUN!' : 'DOOR OPEN') : `${v.lan[0]} / ${v.lan[1]}`);
-    set($('#clockwhat'), 'text', hunt ? (!v.open ? 'LANTERNS LIT' : way ? `GRAND HALL: ${WAY[way.side]}` : 'FRONT DOOR IS RIGHT HERE') : v.ph === 'head' ? (mon ? 'UNTIL YOU WAKE' : 'UNTIL IT WAKES') : 'GET READY');
+    set($('#clockwhat'), 'text', hunt ? (!v.open ? 'LANTERNS LIT' : way ? `GRAND HALL: ${WAY[way.side]}` : 'FRONT DOOR IS RIGHT HERE') : v.ph === 'head' ? (mon ? 'UNTIL YOU WAKE' : v.band ? 'UNTIL THE BAND STARTS' : 'UNTIL IT WAKES') : 'GET READY');
     set($('#top'), 'cls', hunt && v.open ? 'soon' : '');
     set($('#alive'), 'text', `${v.left} ALIVE`);
     if (left !== secs) {
@@ -341,7 +352,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     // reveal card
     const card = v.ph === 'reveal';
     set($('#card'), 'hidden', !card);
-    if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? 'ESCAPE' : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before they light the lanterns and get out. Hide as furniture when they get careful.' : live ? `Find lanterns and hold your light on them. Light ${v.lan[1]} to unlock the front door, then run.` : 'You came in late. Haunt this round, play the next one.');
+    if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? (v.band ? 'ESCAPE THE BAND' : 'ESCAPE') : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before they light the lanterns and get out. Hide as furniture when they get careful.' : live ? `${v.band ? 'Jack, Adam and Ryan are coming for you. The louder the song, the closer they are. ' : ''}Find lanterns and hold your light on them. Light ${v.lan[1]} to unlock the front door, then run.` : 'You came in late. Haunt this round, play the next one.');
     set($('#sleep'), 'hidden', !(mon && v.ph === 'head'));
     if (mon && v.ph === 'head') set($('#sleepn'), 'text', String(left));
     set($('#wait'), 'hidden', v.pause === undefined && !v.skip && t - lastAt < 2500);
@@ -368,12 +379,17 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     if (wick) set($('#hid'), 'text', `Lighting the lantern... ${Math.round(wick[2] * 100)}%`);
     if (v.hid !== undefined && v.fake) set($('#hid'), 'text', `You are ${v.fake[0] === 'armchair' || v.fake[0] === 'armor' ? 'an' : 'a'} ${NAMES[v.fake[0]].toLowerCase()}. ${Math.ceil(v.hid)}`);
     set($('#edge'), 'cls', !mon && hunt && v.near ? 'near' + v.near : '');
-    if (hunt && !mon && v.near && t > stompAt) (stompAt = t + (v.near === 2 ? 520 : 760)), play('stomp', v.near === 2 ? 0.9 : 0.35), v.near === 2 && live && play('heart', 0.5);
+    if (hunt && !mon && v.near && t > stompAt) (stompAt = t + (v.near === 2 ? 520 : 760)), v.band || play('stomp', v.near === 2 ? 0.9 : 0.35), v.near === 2 && live && play('heart', 0.5);
     if (hunt && t > creakAt) (creakAt = t + 9000 + Math.random() * 12000), play('creak' + (Math.random() < 0.5 ? 0 : 1), 0.25, Math.random() * 1.4 - 0.7);
   }
   return {
     onView,
-    setRoom: (r, pid) => ((room = r), (myPid = pid)),
+    setRoom(r, pid) {
+      room = r;
+      myPid = pid;
+      if (r.mode && !faces[0]) BAND.forEach((b, k) => ((faces[k] = `art/face_${b.id}.png`), (new Image().src = faces[k])));
+      if (r.mode) fetchSong('ajr');
+    },
     get scaring() {
       return performance.now() - scareT < 1500;
     },

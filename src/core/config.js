@@ -11,6 +11,12 @@ export const C = {
   lampBack: 12, // seconds until the next one turns up
   lampReach: 110,
   score: 15,
+  lastBeat: 0.8, // the round stays open this long after the last catch or escape, so everybody sees it
+  bandEdge: 0.8, // AJR mode: there are three of them, so each is a bit slower than you
+  bandNeed: [0, 2, 3, 3, 4, 4, 5, 5, 6], // lanterns, by number of players
+  bandPause: 4, // seconds one of them celebrates a catch
+  bandRounds: 3,
+  bandEar: 1000, // how far away, in steps through the house, you start to hear the song
   playerSpeed: 78,
   monsterEdge: 1.15, // how much faster than a player
   ghostSpeed: 120,
@@ -41,6 +47,12 @@ export const C = {
   resumePause: 3,
   skipAfter: 4, // once only CPUs are left playing, skip to the end of the round
 };
+/** AJR mode: who hunts you, and the color of the light each one brings. */
+export const BAND = [
+  { id: 'jack', name: 'Jack', light: [1, 0.55, 0.7] },
+  { id: 'adam', name: 'Adam', light: [0.6, 0.78, 1] },
+  { id: 'ryan', name: 'Ryan', light: [1, 0.86, 0.5] },
+];
 export const CHARS = [
   { id: 'percy', short: 'Percy', name: 'Percy Thistle', job: 'The Butler' },
   { id: 'ottilie', short: 'Ottilie', name: 'Dame Ottilie', job: 'The Opera Star' },

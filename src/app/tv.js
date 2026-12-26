@@ -1,6 +1,6 @@
 // The whole mansion on a TV or computer, for everybody in the room to watch. The Spook is never drawn: this screen isn't even told where it is.
 import { ROOMS, FRONT, W, H } from '../core/map.js';
-import { C } from '../core/config.js';
+import { C, BAND } from '../core/config.js';
 import { hand } from '../gfx/scene.js';
 import atlas from '../gfx/atlas.json';
 import { play, gramophone, gramStop } from './audio.js';
@@ -138,7 +138,7 @@ export async function createTv() {
         }
       });
     });
-    if (v.c) gramophone(v.c, 0.45, 5200, 0);
+    if (v.c && !room.mode) gramophone(v.c, 0.45, 5200, 0);
   }
   function caption(t) {
     const c = $('#tvcap');
@@ -153,7 +153,7 @@ export async function createTv() {
       if (e.n <= evn) continue;
       evn = e.n;
       const p = e.i !== undefined && room?.p[room.seats[e.i]];
-      if (e.k === 'caught') play('scream', 0.9), caption(`The Spook got ${p.name}`);
+      if (e.k === 'caught') play('scream', 0.9), caption(`${e.by === undefined ? 'The Spook' : BAND[e.by].name} got ${p.name}`);
       else if (e.k === 'knock') play('knock', 0.8), caption(`KNOCK KNOCK... ${ROOMS[e.room].name}`);
       else if (e.k === 'lamp') play('bell', 0.5), e.lit < v.lan[1] && caption(`${ROOMS[e.room].name} lantern lit. ${v.lan[1] - e.lit} to go`);
       else if (e.k === 'open') play('sunrise', 0.9), caption('THE FRONT DOOR IS OPEN!');
@@ -165,7 +165,7 @@ export async function createTv() {
     const s = Math.max(0, Math.ceil((v.ph === 'reveal' ? C.reveal : C.headStart) - v.pt)),
       hunt = v.ph === 'hunt';
     $('#tvbig').textContent = !hunt ? String(s) : v.open ? 'RUN!' : `${v.lan[0]} / ${v.lan[1]}`;
-    $('#tvwhat').textContent = v.pause ? 'HANG ON' : !hunt ? (v.ph === 'head' ? 'UNTIL THE SPOOK WAKES' : 'GET READY') : v.open ? 'THE FRONT DOOR IS OPEN' : 'LANTERNS LIT';
+    $('#tvwhat').textContent = v.pause ? 'HANG ON' : !hunt ? (v.ph === 'head' ? (room.mode ? 'UNTIL THE BAND STARTS' : 'UNTIL THE SPOOK WAKES') : 'GET READY') : v.open ? 'THE FRONT DOOR IS OPEN' : 'LANTERNS LIT';
     $('#tvalive').textContent = `${v.left} still inside`;
   }
   return {

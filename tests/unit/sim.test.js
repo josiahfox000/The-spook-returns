@@ -191,7 +191,7 @@ test('the front door: shut until the last lantern, then each person gets out for
   const v = viewFor(s, a); assert.equal(v.role, 'ghost'); assert.equal(v.out, 1);
   put(s, s.mon, 4, FRONT.x, 100); act(s, s.mon, { y: -1 }); run(s, 0.5); assert.equal(s.p[s.mon].esc, 0, 'the Spook stays');
   put(s, b, 4, s.p[s.mon].x, s.p[s.mon].y + 3); act(s, b, {}); run(s, 0.3);
-  assert.ok(s.p[b].caught); assert.equal(s.p[b].score, 50, 'keeps lantern points'); assert.equal(s.ph, 'score'); assert.equal(s.note, 'escaped');
+  assert.ok(s.p[b].caught); assert.equal(s.p[b].score, 50, 'keeps lantern points'); run(s, C.lastBeat); assert.equal(s.ph, 'score'); assert.equal(s.note, 'escaped');
 });
 test('no timer: a round goes on until everybody is out or caught', () => {
   const s = game(); for (const id of prey(s)) act(s, id, {}); run(s, 600); assert.equal(s.ph, 'hunt');
@@ -245,7 +245,7 @@ test('a phone that blinks at the wrong moment still plays and still gets its tur
   assert.equal(s.rounds, 4); assert.ok(s.p.d.alive);
 });
 test('handoff at the very end of the score screen does not end the game', () => {
-  const s = game(4); for (const id of prey(s)) s.p[id].alive = false; run(s, 0.1); run(s, 14.7); assert.equal(s.ph, 'score');
+  const s = game(4); for (const id of prey(s)) s.p[id].alive = false; run(s, C.lastBeat + 0.1); run(s, 14.7); assert.equal(s.ph, 'score');
   const r = G.resume(G.checkpoint(s), prey(s)[0]); run(r, 3.6); assert.equal(r.ph, 'reveal'); assert.equal(r.round, 2);
 });
 test('lobby forgets people who left', () => {
@@ -291,4 +291,24 @@ test('the TV shows every living player and nothing that places the Spook', () =>
   assert.deepEqual(v.w.find((w) => w[0] === s.seats.indexOf(a)).slice(1, 4), [2, 300, 180]);
   assert.deepEqual(Object.keys(v).sort(), ['c', 'ev', 'lan', 'left', 'lt', 'ph', 'pt', 'w']); assert.deepEqual(v.lt, []); assert.ok(!v.ev.some((e) => e.k === 'boo'));
   s.lamps[0].p = 1; assert.equal(tvFor(s).lt.length, 1);
+});
+
+test('AJR mode: one person can play, nobody is the Spook, three rounds, and a checkpoint carries the band', async () => {
+  const { newGame, join, start, step, setMode, checkpoint, resume } = G, { loudness } = await import('../../src/core/view.js'), { bandThink } = await import('../../src/core/bot.js');
+  const s = newGame('AJRX', 'a', 4); join(s, 'a', { name: 'Ann' }); assert.equal(start(s, 'a'), 'few');
+  join(s, 'b', { name: 'Bo' }); assert.equal(setMode(s, 'b', 'ajr'), 'owner'); assert.equal(setMode(s, 'a', 'ajr'), null);
+  s.p.b.on = false; s.p.b.off = -99; assert.equal(start(s, 'a'), null);
+  assert.equal(s.mon, null); assert.equal(s.band.length, 3); assert.equal(s.rounds, 3);
+  for (const o of s.band) o.room = 8;
+  run(s, C.reveal + C.headStart + 0.2); assert.equal(s.ph, 'hunt');
+  const p = s.p.a, b = s.band[1]; for (const o of s.band) Object.assign(o, { room: 8, x: 240, y: 180, in: null });
+  Object.assign(p, { room: 0, x: 100, y: 150, h: [], safe: 0 }); const far = loudness(s, p)[0];
+  Object.assign(b, { room: 1, x: 240, y: 180 }); const next = loudness(s, p)[0]; Object.assign(b, { room: 0, x: 200, y: 150 }); const near = loudness(s, p)[0];
+  assert.ok(far < next && next < near && near > 0.7, [far, next, near].join()); assert.ok(far < 0.1);
+  const v = viewFor(s, 'a'); assert.equal(v.band.length, 1); assert.equal(v.band[0][0], 1); assert.ok(!JSON.stringify(tvFor(s)).includes('band'));
+  const r = resume(checkpoint(s), 'a'); r.pause = 0; assert.equal(r.band.length, 3); assert.equal(r.band[1].room, 0); bandThink(r, 1, {}); step(r, 1 / 30);
+  Object.assign(b, { x: 104, y: 150 }); run(s, 0.3); assert.ok(p.caught); const e = s.ev.find((e) => e.k === 'caught'); assert.equal(e.by, 1);
+  assert.equal(s.ph, 'hunt', 'the scare gets its moment'); run(s, C.lastBeat); assert.equal(s.ph, 'score'); assert.equal(s.note, 'all');
+  run(s, C.score + 0.2); assert.equal(s.round, 2); assert.ok(p.alive); join(s, 'c', { name: 'Cy' }); assert.equal(s.rounds, 3);
+  s.order = []; for (const i of s.seats) s.p[i].alive = false; run(s, 0.2); run(s, C.reveal + C.headStart + C.score + 1); assert.equal(s.ph, 'over');
 });

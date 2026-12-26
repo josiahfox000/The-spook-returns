@@ -10,6 +10,8 @@ A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on thei
 
 Got a TV or computer in the room? Open the page there, pick "Show it on a TV or computer" and type the code to watch the whole mansion, minus the Spook.
 
+**AJR mode:** pick it in the lobby and three CPU band members (affectionate cartoons, not official) hunt everybody. The song is a short preview streamed from Apple, never stored here.
+
 Everybody is the Spook once. Survivors get 50 points for each lantern they help light and 100 for escaping. The Spook gets 100 per catch. If the host's phone locks or leaves, another phone takes over.
 
 ## Developer notes

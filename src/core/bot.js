@@ -2,10 +2,12 @@
 import { C } from './config.js';
 import { doorsOf, spots, DISGUISES, FRONT, atFront, route, sees } from './map.js';
 import { distance, exit, steer, warm } from './nav.js';
-import { viewFor } from './view.js';
+import { viewFor, bandView } from './view.js';
 import { step, input, skipping, shines } from './sim.js';
 // How sharp a CPU Spook is: seconds to notice you in a new room, how often it follows you out, seconds to gloat after a catch, seconds to poke around an empty room, how often it goes to look at a freshly lit lantern, how often it heads for the open front door.
 export const SPOOK = { look: 0.7, follow: 0.4, gloat: 2, search: 2.5, lure: 0.8, guard: 0.8 };
+/** The same for one of the band. There are three, so each is easier to shake off. */
+export const BANDMATE = { look: 1.8, follow: 0.1, gloat: 0.5, search: 3, lure: 0.2, guard: 0.2 };
 const any = (a, rnd) => a[Math.floor(rnd() * a.length)];
 const best = (a, f) => a.map((e) => [f(e), e]).sort((p, q) => q[0] - p[0])[0]?.[1];
 /** What one CPU's thumbs do now, in the same form a phone sends. `m` is its memory. */
@@ -15,14 +17,26 @@ export function botInput(s, id, m, rnd = Math.random) {
   m.a ??= p.ca;
   m.b ??= p.cb;
   m.k ??= 0;
+  const d = decide(v, m, s.round, rnd);
+  const l = d ? Math.hypot(...d) || 1 : 1;
+  return [(m.seq = Math.max(m.seq || 0, p.seq) + 1), ((d?.[0] || 0) / l).toFixed(2), ((d?.[1] || 0) / l).toFixed(2), m.a, m.b, m.k].join('|');
+}
+/** AJR mode: point each of the band somewhere. `mem` holds one memory each. */
+export function bandThink(s, k, m, rnd = Math.random) {
+  const d = decide(bandView(s, k), m, s.round, rnd),
+    l = d ? Math.hypot(...d) || 1 : 1;
+  s.band[k].in = d ? [d[0] / l, d[1] / l] : null;
+}
+/** Which way to walk, or null to stand still. */
+function decide(v, m, round, rnd) {
   let d = null;
   if (v?.me && (v.ph === 'head' || v.ph === 'hunt')) {
     const [r, x, y] = v.me,
       now = v.c;
-    if (m.round !== s.round || m.role !== v.role) Object.assign(m, { round: s.round, role: v.role, room: null, been: {}, spook: null, hot: 0, gloat: 0, seen: 0, lost: null, trail: null, lure: null, heard: 0 });
+    if (m.round !== round || m.role !== v.role) Object.assign(m, { round, role: v.role, room: null, been: {}, spook: null, hot: 0, gloat: 0, seen: 0, lost: null, trail: null, lure: null, heard: 0 });
     if (m.room !== r) {
       const back = m.room !== null && doorsOf(r).find((e) => e.to === m.room);
-      Object.assign(m, { room: r, since: now, back: back || null, door: null, goal: null, rest: now + rnd() * 0.5, slow: SPOOK.look + rnd() * SPOOK.look, strolls: Math.floor(rnd() * 3), think: 0, plan: 0 });
+      Object.assign(m, { room: r, since: now, back: back || null, door: null, goal: null, rest: now + rnd() * 0.5, slow: (v.mates ? BANDMATE : SPOOK).look * (1 + rnd()), strolls: Math.floor(rnd() * 3), think: 0, plan: 0 });
       m.been[r] = now;
     }
     const open = doorsOf(r).filter((e) => e !== m.back || now - m.since > C.doorNoReturn + 0.1),
@@ -41,16 +55,19 @@ export function botInput(s, id, m, rnd = Math.random) {
       if (now < m.jolt) d = [Math.cos(m.way), Math.sin(m.way)];
     } else m.mark = null;
   }
-  const l = d ? Math.hypot(...d) || 1 : 1;
-  return [(m.seq = Math.max(m.seq || 0, p.seq) + 1), ((d?.[0] || 0) / l).toFixed(2), ((d?.[1] || 0) / l).toFixed(2), m.a, m.b, m.k].join('|');
+  return d;
 }
 /** Out through the front door. */
 const flee = (r, x, y, f) => (atFront(r, x, y) ? [0, -1] : steer(r, x, y, FRONT.x, FRONT.y + 2, f) || [FRONT.x - x, FRONT.y - y]);
 function survive(v, m, r, x, y, now, open, f, rnd) {
-  const mon = v.mon;
+  // everybody in the room who is after me, nearest first
+  const foes = v.band ? v.band.map((b) => b.slice(1)).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y)) : v.mon ? [v.mon] : [],
+    mon = foes[0],
+    speed = C.playerSpeed * (v.band ? C.bandEdge : C.monsterEdge),
+    its = (q) => Math.min(...foes.map((f) => distance(r, f[0], f[1], q.x, q.y))) / speed;
   if (v.open && r === FRONT.room) {
     const to = distance(r, x, y, FRONT.x, FRONT.y + 2) / C.playerSpeed;
-    if (!mon || v.safe || mon[4] || to < distance(r, mon[0], mon[1], FRONT.x, FRONT.y + 2) / (C.playerSpeed * C.monsterEdge)) return flee(r, x, y, f);
+    if (!mon || v.safe || mon[4] || to < its({ x: FRONT.x, y: FRONT.y + 2 })) return flee(r, x, y, f);
   }
   if (mon) {
     m.seen ||= now + 0.2 + rnd() * 0.35; // takes a moment to react
@@ -59,8 +76,7 @@ function survive(v, m, r, x, y, now, open, f, rnd) {
       m.hot = now + 3;
       if (!m.door || now > m.plan) {
         m.plan = now + 0.4;
-        const its = (q) => distance(r, mon[0], mon[1], q.x, q.y) / (C.playerSpeed * C.monsterEdge),
-          mine = (q) => distance(r, x, y, q.x, q.y) / C.playerSpeed,
+        const mine = (q) => distance(r, x, y, q.x, q.y) / C.playerSpeed,
           jam = Math.max(0, C.doorNoReturn + 0.1 - (now - m.since));
         // Seconds to spare at each door, counting the wait for the one that jammed behind me.
         const spare = (e) => its(e) - Math.max(mine(e), e === m.back ? jam : 0);
@@ -118,8 +134,9 @@ function survive(v, m, r, x, y, now, open, f, rnd) {
 }
 function hunt(v, m, r, x, y, now, open, rnd) {
   if (v.ph !== 'hunt') return null;
+  const skill = v.mates ? BANDMATE : SPOOK;
   const prey = v.who.filter((w) => !w[6]);
-  for (const e of v.ev) if (e.k === 'lamp' && e.n > m.heard) (m.heard = e.n), rnd() < SPOOK.lure && e.room !== r && (m.lure = e.room);
+  for (const e of v.ev) if (e.k === 'lamp' && e.n > m.heard) (m.heard = e.n), rnd() < skill.lure && e.room !== r && (m.lure = e.room);
   if (m.lure === r) m.lure = null;
   if (v.hid !== undefined) {
     const close = prey.some((w) => Math.hypot(w[1] - x, (w[2] - y) * 1.4) < 42);
@@ -129,7 +146,7 @@ function hunt(v, m, r, x, y, now, open, rnd) {
   }
   m.until = undefined;
   m.popped = 0;
-  if (v.stun) return (m.gloat = now + SPOOK.gloat), null;
+  if (v.stun) return (m.gloat = now + skill.gloat), null;
   if (now < m.gloat) return null;
   if (prey.length) {
     const t = best(prey, (w) => -distance(r, x, y, w[1], w[2]) + (w[0] === m.prey ? 40 : 0)),
@@ -143,7 +160,7 @@ function hunt(v, m, r, x, y, now, open, rnd) {
   }
   if (m.lost) {
     // it was just here: follow it out of the nearest door
-    if (rnd() < SPOOK.follow) m.door = best(open, (e) => -Math.hypot(e.x - m.lost[0], (e.y - m.lost[1]) * 1.4));
+    if (rnd() < skill.follow) m.door = best(open, (e) => -Math.hypot(e.x - m.lost[0], (e.y - m.lost[1]) * 1.4));
     else m.think = 0;
     m.lost = null;
   }
@@ -156,7 +173,7 @@ function hunt(v, m, r, x, y, now, open, rnd) {
     // a look around before moving on
     m.think = 1;
     m.goal = null;
-    m.poke = now + SPOOK.search * (0.5 + rnd());
+    m.poke = now + skill.search * (0.5 + rnd());
     const roll = rnd();
     if (v.cd[0] === 0 && roll < 0.5) return m.a++, null;
     if (v.cd[1] === 0 && roll < 0.68) {
@@ -175,9 +192,9 @@ function hunt(v, m, r, x, y, now, open, rnd) {
     m.goal = [g.x, g.y];
     return steer(r, x, y, ...m.goal);
   }
-  const to = v.open && r !== FRONT.room && rnd() < SPOOK.guard ? FRONT.room : m.lure,
+  const to = v.open && r !== FRONT.room && rnd() < skill.guard ? FRONT.room : m.lure,
     way = to !== null && to !== undefined && route(r, to);
-  m.door = way && open.includes(way) ? way : best(open, (e) => Math.min(40, now - (m.been[e.to] ?? -40)) + rnd() * 25);
+  m.door = way && open.includes(way) ? way : best(open, (e) => Math.min(40, now - (m.been[e.to] ?? -40)) + rnd() * 25 - (v.mates?.includes(e.to) ? 30 : 0)); // the band spreads out
   return exit(r, x, y, m.door);
 }
 /** Move the whole game on by dt, CPUs included. `brain` is a plain object the referee keeps; a new referee can start with an empty one. */
@@ -187,6 +204,7 @@ export function advance(s, brain, dt) {
     if (brain.n <= 9) warm(brain.n - 1);
     // each thinks 7 times a second, taking turns
     for (const [i, id] of s.seats.entries()) if (s.p[id].cpu && (brain.n + i) % 4 === 0) input(s, id, botInput(s, id, (brain[id] ??= {})));
+    for (let k = 0; k < s.band.length; k++) if ((brain.n + k) % 4 === 0) bandThink(s, k, (brain['band' + k] ??= {}));
     step(s, d);
   };
   for (; dt > 0; dt -= 0.034) one(Math.min(dt, 0.034));

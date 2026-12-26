@@ -48,10 +48,18 @@ for bar, (root, ch, mel) in enumerate(zip((45, 41, 38, 40)*4, ((57, 60, 64), (57
     t0 = bar*3*B; w += [(t0, note(root, 1.6, .9))]+[(t0+k*B, note(n, .7, .22)) for k in (1, 2) for n in ch]+[(t0+k*B, note(n, 1.5, .62)) for k, n in enumerate(mel) if n]
 L = 48*B; x = at(L+2, *w); x[:2*SR] += x[int(L*SR):int(L*SR)+2*SR]; S['waltz'] = band(x[:int(L*SR)], 60, 6000)
 n = 6*SR; c = np.zeros(n); i = R.integers(0, n, 130); c[i] = R.standard_normal(130)**3; S['crackle'] = np.fft.irfft(np.fft.rfft(c)/(1+(np.fft.rfftfreq(n, 1/SR)/5000)**4), n)/3+band(noise(6), 300, 4000)*.012
+# AJR mode's backup, for when the real song can't be reached: a stomp-and-clap tune of our own
+B = 60/112; w = []; kk = np.sin(2*np.pi*(52+110*np.exp(-T(.3)*32))*T(.3))*np.exp(-T(.3)*12)*1.5; cl = band(noise(.18), 900, 5200)*np.exp(-T(.18)*26)*.55
+br = lambda m, d: band(sum(osc(np.full(int(d*SR), 440*2**((m-69)/12)*k), 'saw') for k in (1, 1.006)), 80, 2600)*np.minimum(1, T(d)/.01)*np.exp(-T(d)*5)*.2
+for bar in range(16):
+    t0 = bar*4*B; r = (43, 46, 41, 48)[bar % 4]
+    w += [(t0+k*B, kk) for k in (0, 1.5, 2)]+[(t0+k*B, cl) for k in (1, 3, 3.5)]+[(t0+k*B, br(r, .4)*1.6) for k in (0, .75, 1.5, 2.5)]
+    if bar % 8 > 1: w += [(t0+k*B, br(r+24+h, .3)) for k, h in ((0, 0), (.5, 7), (1, 4 if r != 48 else 3), (2, 12), (2.75, 7), (3.25, 9))]
+L = 64*B; x = at(L+1, *w); x[:SR] += x[int(L*SR):int(L*SR)+SR]; S['stage'] = x[:int(L*SR)]
 LOUD = dict(shriek=.98, wind=.5, step=.35, click=.4, tick=.35, creak0=.5, creak1=.5)
 def save(k):
     x = S[k]; x = x/np.abs(x).max()*LOUD.get(k, .8)
-    if k not in ('wind', 'waltz', 'crackle'): n = min(len(x), 800); x[-n:] *= np.linspace(1, 0, n)
+    if k not in ('wind', 'waltz', 'crackle', 'stage'): n = min(len(x), 800); x[-n:] *= np.linspace(1, 0, n)
     p = f'{OUT}/{k}.wav'
     with wave.open(p, 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x*32767).astype('<i2').tobytes())
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', p, '-b:a', '80k', f'{OUT}/{k}.mp3'], check=True); os.remove(p)
