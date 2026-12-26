@@ -243,7 +243,7 @@ function scores() {
   $('#sbtns').hidden = !over;
   clearInterval(tickT);
   const end = performance.now() + (C.score - r.pt) * 1000,
-    upd = () => ($('#snext').textContent = r.order.length ? `Round ${r.round + 1} of ${r.rounds} in ${Math.max(0, Math.ceil((end - performance.now()) / 1000))}` : 'Final scores coming up');
+    upd = () => ($('#snext').textContent = r.order.length ? `Round ${r.round + 1} of ${r.rounds} in ${Math.max(0, Math.ceil((end - performance.now()) / 1000))} s` : 'Final scores coming up');
   if (!over) upd(), (tickT = setInterval(upd, 250));
 }
 $('#again').onclick = () => S.send({ t: 'again' });

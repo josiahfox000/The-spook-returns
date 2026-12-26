@@ -230,6 +230,9 @@ export function createSession({ T, name, ch, times = {} }) {
     get room() {
       return last;
     },
+    get direct() {
+      return !game && !!link?.direct?.();
+    },
     get n() {
       return n;
     },

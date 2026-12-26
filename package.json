@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test tests/unit/*.test.js",
-    "e2e": "node build.mjs && node --test tests/e2e/*.test.js"
+    "e2e": "node build.mjs && node --test tests/e2e/*.test.js",
+    "test:fb": "node build.mjs && firebase emulators:exec --project deep-spot-28684 --only auth,database 'node --test tests/fb/party.test.js'"
   },
   "dependencies": {
     "@fontsource/jersey-10": "^6.0.0",

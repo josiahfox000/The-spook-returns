@@ -1,0 +1,19 @@
+# The Spook Returns
+
+A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on their own phone, with no TV and nothing to install. Each round one of you is the Spook, and the rest try to survive until sunrise.
+
+## Playing
+1. Open the game's website, type your name and tap **New game**.
+2. Send the link, show the QR code, or read out the 4-letter code.
+3. Once at least 3 people are in, tap **Start the night** and turn your phones sideways.
+
+Everybody is the Spook once. Survivors get 10 points for every 10 seconds plus 50 at sunrise. The Spook gets 100 per catch. If the host's phone locks or leaves, another phone takes over.
+
+## Developer notes
+- `npm install`, `npm test` (rules, map, handoff, balance), `npm run e2e` (8 phones in a browser), `npm run test:fb` (Firebase emulators, needs Java and firebase-tools 13).
+- `npm run build` writes `dist/`. Pushing to `main` publishes to GitHub Pages.
+- `?net=local` plays between tabs of one browser with no Firebase. Add `&hunt=20&score=3` for short rounds. Keys: WASD, J, K.
+- `src/core` is the rules (every number is in `config.js`, rooms are in `map.js`), `src/net` connects phones, `src/gfx` draws, `src/app` is the screens and controls.
+- One phone referees and sends the others what they can see over direct links, or through Firebase when a direct link fails. Its checkpoint goes to `rooms/SP-CODE-n/public` every second; if it disappears, the next phone opens `SP-CODE-(n+1)` from that checkpoint.
+- Shares Deep Spot's Firebase project and its published rules, unchanged (`database.rules.json` is a copy).
+- Art and sound are made by code: `node tools/meta.mjs > meta.json && python3 tools/art.py meta.json`, and `python3 tools/sound.py`. Rerun the art after moving doors, windows or furniture.
