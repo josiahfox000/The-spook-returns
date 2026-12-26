@@ -82,7 +82,7 @@ export function doorAt(r, x, y) {
   }
   return null;
 }
-const OUT = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+export const OUT = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 /** The door you go through when pushing ax,ay from x,y. Running along a wall past a door doesn't count. */
 export function through(r, x, y, ax, ay) {
   const d = doorAt(r, x, y);

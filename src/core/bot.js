@@ -1,98 +1,170 @@
-// The CPU players, also used for tuning and tests. They only know what a phone would be shown.
-import { FLOOR, doorsOf, move, spots, DISGUISES } from './map.js';
+// The CPU players, also used for tuning and tests. They only know what a phone would be shown, plus what they remember.
+import { C } from './config.js';
+import { doorsOf, spots, DISGUISES } from './map.js';
+import { distance, exit, steer, warm } from './nav.js';
 import { viewFor } from './view.js';
 import { step, input, skipping } from './sim.js';
-const G = 8,
-  NX = Math.floor((FLOOR.x1 - FLOOR.x0) / G) + 1,
-  NY = Math.floor((FLOOR.y1 - FLOOR.y0) / G) + 1;
-const at = (i) => [FLOOR.x0 + (i % NX) * G, FLOOR.y0 + ((i / NX) | 0) * G];
-const cell = (x, y) => Math.min(NX - 1, Math.max(0, Math.round((x - FLOOR.x0) / G))) + NX * Math.min(NY - 1, Math.max(0, Math.round((y - FLOOR.y0) / G)));
-const links = [];
-function graph(r) {
-  if (links[r]) return links[r];
-  const g = [];
-  for (let i = 0; i < NX * NY; i++) {
-    const [x, y] = at(i);
-    g[i] = [];
-    for (const [dx, dy] of [[G, 0], [-G, 0], [0, G], [0, -G]]) {
-      const m = move(r, x, y, dx, dy);
-      if (Math.abs(m.x - x - dx) + Math.abs(m.y - y - dy) < 0.1) g[i].push(cell(x + dx, y + dy));
-    }
-  }
-  return (links[r] = g);
-}
-/** Direction to walk from x,y to reach tx,ty around the furniture. */
-export function steer(r, x, y, tx, ty) {
-  const g = graph(r),
-    a = cell(x, y),
-    b = cell(tx, ty);
-  if (a === b) return [tx - x, ty - y];
-  const next = new Int32Array(g.length).fill(-1),
-    q = [b];
-  next[b] = b;
-  for (let h = 0; h < q.length && next[a] < 0; h++) for (const n of g[q[h]]) if (next[n] < 0) (next[n] = q[h]), q.push(n);
-  if (next[a] < 0) return [tx - x, ty - y];
-  let c = next[a];
-  if (next[c] >= 0 && c !== b) c = next[c];
-  const [px, py] = at(c);
-  return [px - x, (py - y) / 0.72];
-}
-export function botInput(s, id, mem, rnd = Math.random) {
+// How sharp a CPU Spook is: seconds to notice you in a new room, how often it follows you out, seconds to gloat after a catch, seconds to poke around an empty room.
+export const SPOOK = { look: 0.7, follow: 0.4, gloat: 2, search: 2.5 };
+const any = (a, rnd) => a[Math.floor(rnd() * a.length)];
+const best = (a, f) => a.map((e) => [f(e), e]).sort((p, q) => q[0] - p[0])[0]?.[1];
+/** What one CPU's thumbs do now, in the same form a phone sends. `m` is its memory. */
+export function botInput(s, id, m, rnd = Math.random) {
   const v = viewFor(s, id),
     p = s.p[id];
-  mem.a ??= p.ca;
-  mem.b ??= p.cb;
-  mem.k ??= 0;
-  let d = [0, 0];
-  if (v?.me) {
-    const [room, x, y] = v.me;
-    if (mem.room !== room) (mem.room = room), (mem.goal = null), (mem.stay = rnd() * (v.role === 'mon' ? 0.4 : 5)), (mem.since = s.clock);
-    const doors = doorsOf(room),
-      far = (m) => [...doors].sort((a, b) => Math.hypot(b.x - m[0], b.y - m[1]) - Math.hypot(b.x - x, b.y - y) - (Math.hypot(a.x - m[0], a.y - m[1]) - Math.hypot(a.x - x, a.y - y)))[0];
-    if (v.role === 'mon') {
-      const near = v.who.filter((w) => !w[6]).sort((a, b) => Math.hypot(a[1] - x, a[2] - y) - Math.hypot(b[1] - x, b[2] - y))[0];
-      if (v.hid) {
-        if (near && Math.hypot(near[1] - x, near[2] - y) < 34 && s.clock - (mem.hidAt || 0) > 1.5) (mem.b++, (mem.hidAt = 1e9));
-      } else if (near) mem.goal = [near[1], near[2]];
-      else {
-        if (v.sniff?.length) mem.goal = (([a, b]) => [a, b])(v.sniff.reduce((m, t) => (t[3] < m[3] ? t : m)));
-        else if (!mem.goal) {
-          if (v.ph === 'hunt' && v.cd?.[0] === 0 && rnd() < 0.5) mem.a++;
-          if (v.ph === 'hunt' && v.cd?.[1] === 0 && rnd() < 0.12) (mem.b++, (mem.k = Math.floor(rnd() * DISGUISES.length)), (mem.hidAt = s.clock));
-          const e = doors[Math.floor(rnd() * doors.length)];
-          mem.goal = [e.x, e.y];
+  m.a ??= p.ca;
+  m.b ??= p.cb;
+  m.k ??= 0;
+  let d = null;
+  if (v?.me && (v.ph === 'head' || v.ph === 'hunt')) {
+    const [r, x, y] = v.me,
+      now = v.c;
+    if (m.round !== s.round || m.role !== v.role) Object.assign(m, { round: s.round, role: v.role, room: null, been: {}, spook: null, hot: 0, gloat: 0, seen: 0, lost: null, trail: null });
+    if (m.room !== r) {
+      const back = m.room !== null && doorsOf(r).find((e) => e.to === m.room);
+      Object.assign(m, { room: r, since: now, back: back || null, door: null, goal: null, rest: now + rnd() * 0.5, slow: SPOOK.look + rnd() * SPOOK.look, strolls: Math.floor(rnd() * 3), think: 0, plan: 0 });
+      m.been[r] = now;
+    }
+    const open = doorsOf(r).filter((e) => e !== m.back || now - m.since > C.doorNoReturn + 0.1),
+      f = v.fake && v.role === 'live' ? { k: v.fake[0], x: v.fake[1], y: v.fake[2] } : null;
+    if (v.role === 'mon') d = hunt(v, m, r, x, y, now, open, rnd);
+    else if (v.role === 'live') d = survive(v, m, r, x, y, now, open, f, rnd);
+    else {
+      if (!m.goal || Math.hypot(m.goal[0] - x, m.goal[1] - y) < 12 || rnd() < 0.005) m.goal = [rnd() * 560 - 40, 60 + rnd() * 190];
+      d = [m.goal[0] - x, m.goal[1] - y];
+      if (v.ph === 'hunt' && v.cd?.[0] === 0 && rnd() < 0.01) rnd() < 0.5 ? m.a++ : m.b++;
+    }
+    // Pushing but going nowhere: whatever the plan was, it isn't working.
+    if (d && v.role !== 'ghost') {
+      if (!m.mark || m.mark[0] !== r || Math.hypot(m.mark[1] - x, m.mark[2] - y) > 6) m.mark = [r, x, y, now];
+      else if (now - m.mark[3] > 0.6) (m.mark = null), (m.door = null), (m.jolt = now + 0.35), (m.way = rnd() * 6.283);
+      if (now < m.jolt) d = [Math.cos(m.way), Math.sin(m.way)];
+    } else m.mark = null;
+  }
+  const l = d ? Math.hypot(...d) || 1 : 1;
+  return [(m.seq = Math.max(m.seq || 0, p.seq) + 1), ((d?.[0] || 0) / l).toFixed(2), ((d?.[1] || 0) / l).toFixed(2), m.a, m.b, m.k].join('|');
+}
+function survive(v, m, r, x, y, now, open, f, rnd) {
+  const mon = v.mon;
+  if (mon) {
+    m.seen ||= now + 0.2 + rnd() * 0.35; // takes a moment to react
+    m.spook = { room: r, at: now };
+    if (now >= m.seen) {
+      m.hot = now + 3;
+      if (!m.door || now > m.plan) {
+        m.plan = now + 0.4;
+        const its = (q) => distance(r, mon[0], mon[1], q.x, q.y) / (C.playerSpeed * C.monsterEdge),
+          mine = (q) => distance(r, x, y, q.x, q.y) / C.playerSpeed,
+          jam = Math.max(0, C.doorNoReturn + 0.1 - (now - m.since));
+        // Seconds to spare at each door, counting the wait for the one that jammed behind me.
+        const spare = (e) => its(e) - Math.max(mine(e), e === m.back ? jam : 0);
+        const d = best(doorsOf(r), (e) => Math.min(spare(e), 1) - mine(e) * 0.3 + (e === m.door ? 0.2 : 0));
+        m.goal = null;
+        m.door = d;
+        if (spare(d) < 0.1 || (d === m.back && jam > mine(d) + 0.1)) {
+          // Not yet: back off to wherever it needs longest to reach, as long as I get there first.
+          const g = best(Array.from({ length: 16 }, () => any(spots(r), rnd)), (q) => {
+            const a = its(q),
+              b = mine(q);
+            return (a - b > 0.15 ? 5 : 0) + a - b * 0.2;
+          });
+          m.goal = [g.x, g.y];
         }
       }
-    } else if (v.role === 'live') {
-      const m = v.mon;
-      if (m && !m[4]) {
-        mem.seen ??= s.clock;
-        if (s.clock - mem.seen > 0.35) (mem.goal = ((e) => [e.x, e.y])(mem.run && s.clock - mem.runAt < 1 ? mem.run : ((mem.runAt = s.clock), (mem.run = far(m))))), (mem.stay = 0);
-      } else mem.seen = null;
-      if (!m && v.bt.length && v.bat < 0.6) mem.goal = v.bt[0];
-      else if (!m && s.clock - mem.since > mem.stay && !mem.goal) {
-        const e = doors[Math.floor(rnd() * doors.length)];
-        mem.goal = [e.x, e.y];
-      } else if (!mem.goal && s.clock - mem.since < 1.5) mem.goal = ((q) => [q.x, q.y])(spots(room)[Math.floor(rnd() * spots(room).length)]);
-      if (mem.goal && !m && Math.hypot(mem.goal[0] - x, mem.goal[1] - y) < 5) mem.goal = null;
-    } else {
-      if (!mem.goal || rnd() < 0.01) mem.goal = [rnd() * 560 - 40, 60 + rnd() * 190];
-      d = [mem.goal[0] - x, mem.goal[1] - y];
-      if (v.cd?.[0] === 0 && rnd() < 0.01) rnd() < 0.5 ? mem.a++ : mem.b++;
+      return m.goal ? steer(r, x, y, ...m.goal, f) : exit(r, x, y, m.door, f);
     }
-    if (mem.goal && v.role !== 'ghost') {
-      if (Math.hypot(mem.goal[0] - x, mem.goal[1] - y) < 3 && v.role === 'mon') mem.goal = null;
-      else d = steer(room, x, y, ...mem.goal);
+  } else {
+    if (m.seen) (m.seen = 0), (m.goal = null);
+    if (v.fake && v.pop) m.hot = now + 3;
+  }
+  const calm = open.filter((e) => !(m.spook && now - m.spook.at < 12 && e.to === m.spook.room)),
+    leave = () => (m.door = any(calm.length ? calm : open, rnd));
+  if (now < m.hot) return exit(r, x, y, m.door && open.includes(m.door) ? m.door : (m.door = best(calm.length ? calm : open, (e) => -distance(r, x, y, e.x, e.y) - rnd() * 90)), f); // it's right behind me
+  if (v.bt.length && v.bat < 0.75) {
+    const b = best(v.bt, (q) => -distance(r, x, y, ...q));
+    return steer(r, x, y, ...b, f);
+  }
+  if (m.door) return exit(r, x, y, m.door, f);
+  if (m.goal) {
+    if (Math.hypot(m.goal[0] - x, m.goal[1] - y) > 6) return steer(r, x, y, ...m.goal, f);
+    m.goal = null;
+    m.rest = now + (v.near ? 0.2 : 0.3 + rnd() * 1.8);
+  }
+  if (now < m.rest) return null;
+  // It's next door, and I can't tell which side. Usually better to sit tight.
+  if (v.near === 1 && rnd() < 0.7) return (m.rest = now + 0.6 + rnd()), null;
+  if (m.strolls-- <= 0 || v.bat < 0.35) return exit(r, x, y, leave(), f);
+  const g = best([0, 1, 2].map(() => any(spots(r), rnd)), (q) => Math.min(...doorsOf(r).map((e) => Math.hypot(e.x - q.x, e.y - q.y)))); // not right by a door
+  m.goal = [g.x, g.y];
+  return steer(r, x, y, ...m.goal, f);
+}
+function hunt(v, m, r, x, y, now, open, rnd) {
+  if (v.ph !== 'hunt') return null;
+  const prey = v.who.filter((w) => !w[6]);
+  if (v.hid !== undefined) {
+    const close = prey.some((w) => Math.hypot(w[1] - x, (w[2] - y) * 1.4) < 42);
+    m.until ??= now + 8 + rnd() * 12;
+    if (!m.popped && (close || now > m.until)) m.b++, (m.popped = 1);
+    return null;
+  }
+  m.until = undefined;
+  m.popped = 0;
+  if (v.stun) return (m.gloat = now + SPOOK.gloat), null;
+  if (now < m.gloat) return null;
+  if (prey.length) {
+    const t = best(prey, (w) => -distance(r, x, y, w[1], w[2]) + (w[0] === m.prey ? 40 : 0)),
+      far = Math.hypot(t[1] - x, t[2] - y),
+      lead = t[4] ? Math.min(16, far * 0.25) : 0;
+    m.prey = t[0];
+    m.lost = [t[1], t[2], t[3]];
+    m.door = null;
+    if (now - m.since < m.slow) return null;
+    return steer(r, x, y, t[1] + Math.cos(t[3]) * lead, t[2] + Math.sin(t[3]) * lead * C.depth) || [t[1] - x, t[2] - y];
+  }
+  if (m.lost) {
+    // it was just here: follow it out of the nearest door
+    if (rnd() < SPOOK.follow) m.door = best(open, (e) => -Math.hypot(e.x - m.lost[0], (e.y - m.lost[1]) * 1.4));
+    else m.think = 0;
+    m.lost = null;
+  }
+  if (v.sniff?.length) {
+    const t = v.sniff.reduce((a, b) => (b[3] < a[3] ? b : a));
+    m.door = best(open, (e) => -Math.hypot(e.x - t[0] - Math.cos(t[2]) * 12, (e.y - t[1] - Math.sin(t[2]) * 9) * 1.4));
+  }
+  if (m.door) return exit(r, x, y, m.door);
+  if (!m.think) {
+    // a look around before moving on
+    m.think = 1;
+    m.goal = null;
+    m.poke = now + SPOOK.search * (0.5 + rnd());
+    const roll = rnd();
+    if (v.cd[0] === 0 && roll < 0.5) return m.a++, null;
+    if (v.cd[1] === 0 && roll < 0.68) {
+      const g = any(spots(r), rnd);
+      m.goal = [g.x, g.y];
+      m.pose = 1;
     }
   }
-  const l = Math.hypot(...d) || 1;
-  return [(mem.seq = Math.max(mem.seq || 0, p.seq) + 1), (d[0] / l).toFixed(2), (d[1] / l).toFixed(2), mem.a, mem.b, mem.k].join('|');
+  if (m.goal) {
+    if (Math.hypot(m.goal[0] - x, m.goal[1] - y) > 6) return steer(r, x, y, ...m.goal);
+    m.goal = null;
+    if (m.pose) return (m.pose = 0), (m.k = Math.floor(rnd() * DISGUISES.length)), m.b++, null;
+  }
+  if (now < m.poke) {
+    const g = any(spots(r), rnd);
+    m.goal = [g.x, g.y];
+    return steer(r, x, y, ...m.goal);
+  }
+  m.door = best(open, (e) => Math.min(40, now - (m.been[e.to] ?? -40)) + rnd() * 25);
+  return exit(r, x, y, m.door);
 }
 /** Move the whole game on by dt, CPUs included. `brain` is a plain object the referee keeps; a new referee can start with an empty one. */
 export function advance(s, brain, dt) {
   const one = (d) => {
     brain.n = (brain.n || 0) + 1;
-    if (brain.n % 4 === 0) for (const id of s.seats) if (s.p[id].cpu) input(s, id, botInput(s, id, (brain[id] ??= {})));
+    if (brain.n <= 9) warm(brain.n - 1);
+    // each thinks 7 times a second, taking turns
+    for (const [i, id] of s.seats.entries()) if (s.p[id].cpu && (brain.n + i) % 4 === 0) input(s, id, botInput(s, id, (brain[id] ??= {})));
     step(s, d);
   };
   for (; dt > 0; dt -= 0.034) one(Math.min(dt, 0.034));

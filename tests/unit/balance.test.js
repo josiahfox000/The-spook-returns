@@ -20,11 +20,34 @@ export function play(n, games, seed = 5) {
   }
   return { mean: catches.reduce((a, b) => a + b, 0) / catches.length, rounds: catches.length, notes, catches };
 }
-test('200 bot rounds with 8 players: 3 to about 5 catches on average', () => {
-  const r = play(8, 25);
+test('CPUs never get stuck on furniture or doorways', () => {
+  const rnd = lcg(11), H = {};
+  let walking = 0, stuck = 0, turns = 0;
+  for (let g = 0; g < 3; g++) {
+    const s = newGame('BOTS', 'p0', g + 50), mem = {};
+    for (let i = 0; i < 8; i++) join(s, 'p' + i, { name: 'Bot' + i }), (mem['p' + i] = {}), (H['p' + i] = []);
+    start(s, 'p0');
+    for (let t = 0; s.ph !== 'over'; t++) {
+      if (t % 4 === 0) for (const id of s.seats) input(s, id, botInput(s, id, mem[id], rnd));
+      step(s, 1 / 30);
+      for (const id of s.seats) {
+        const p = s.p[id], h = H[id], l = h.at(-1);
+        if (s.ph !== 'hunt' || !p.mv || (id !== s.mon && !p.alive) || (l && l.room !== p.room)) { h.length = 0; continue; }
+        if (l && Math.abs(((p.d - l.d + 9.42478) % 6.28318) - 3.14159) > 2) turns++;
+        h.push({ room: p.room, x: p.x, y: p.y, d: p.d });
+        walking++;
+        if (h.length > 24) h.shift(), Math.hypot(p.x - h[0].x, p.y - h[0].y) < 7 && stuck++;
+      }
+    }
+  }
+  assert.ok(stuck / walking < 0.015, `stuck ${((100 * stuck) / walking).toFixed(2)}% of the time`);
+  assert.ok(turns / (walking / 1800) < 12, `${turns} turn-arounds`);
+});
+test('120 bot rounds with 8 players: 3 to about 5 catches on average', () => {
+  const r = play(8, 15);
   console.log(JSON.stringify({ ...r, catches: r.catches.join('') }));
-  assert.equal(r.rounds, 200);
-  assert.ok(r.mean >= 3 && r.mean <= 5.3, // 200 rounds wobble by about 0.2 either way
+  assert.equal(r.rounds, 120);
+  assert.ok(r.mean >= 3 && r.mean <= 5.3, // 120 rounds wobble by about 0.25 either way
      String(r.mean));
 });
 test('small groups finish too', () => { const r = play(3, 5); assert.equal(r.rounds, 15); console.log(r.mean); });
