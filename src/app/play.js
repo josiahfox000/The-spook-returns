@@ -4,10 +4,12 @@ import { ROOMS, DISGUISES, stride, through, arrive, doorsOf } from '../core/map.
 import { float } from '../core/sim.js';
 import { createRenderer, sprite, VH } from '../gfx/gl.js';
 import { build, lightning } from '../gfx/scene.js';
-import { play, setWind } from './audio.js';
+import { play, setWind, gramophone, gramStop } from './audio.js';
 const $ = (s) => document.querySelector(s);
 const angle = (a, b, k) => a + (((((b - a) % 6.283185) + 9.424778) % 6.283185) - 3.141593) * k;
 const buzz = (p) => navigator.vibrate?.(p);
+const G_ROOM = ROOMS.findIndex((r) => r.items.some((i) => i.k === 'gramophone')),
+  G_AT = ROOMS[G_ROOM].items.find((i) => i.k === 'gramophone');
 const NAMES = { plant: 'Plant', armchair: 'Armchair', clock: 'Clock', armor: 'Armor', lamp: 'Lamp', sidetable: 'Table' };
 export async function createPlay({ stage, send, soft, fps = 0 }) {
   const cv = $('#view'),
@@ -225,6 +227,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
   }
   function entered(r) {
     $('#where').textContent = ROOMS[r].name;
+    if (r === G_ROOM && v.role !== 'ghost') caption('The gramophone is playing...');
     const w = $('#where');
     w.classList.remove('go');
     void w.offsetWidth;
@@ -292,7 +295,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     const z = lightning(v.c);
     if (z > 0 && !zapped) (zapped = 1), setTimeout(() => on && play('thunder', 0.55), 500);
     if (!z) zapped = 0;
-    if ((acc += dt) > 0.1) (acc = 0), hud(t);
+    if ((acc += dt) > 0.1) (acc = 0), hud(t), music();
   }
   const set = (el, k, x) => {
     const key = el.id + k;
@@ -301,6 +304,12 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     k === 'text' ? (el.textContent = x) : k === 'hidden' ? (el.hidden = x) : k === 'cls' ? (el.className = x) : k === 'off' ? (el.disabled = x) : el.style.setProperty(k, x);
   };
   let stompAt = 0;
+  // The Ballroom gramophone: loud beside it, muffled through the walls, gone three rooms away.
+  function music() {
+    const far = Math.abs((me.room % 3) - (G_ROOM % 3)) + Math.abs(((me.room / 3) | 0) - ((G_ROOM / 3) | 0)),
+      d = Math.hypot(me.x - G_AT.x, (me.y - G_AT.y) * 1.4);
+    gramophone(v.c, far ? [0, 0.16, 0.06, 0.015][Math.min(3, far)] : 0.75 - 0.35 * Math.min(1, d / 300), far ? 1100 / far : 5200, far ? side(G_ROOM) : Math.max(-0.7, Math.min(0.7, (G_AT.x - me.x) / 300)));
+  }
   function hud(t) {
     const hunt = v.ph === 'hunt',
       left = Math.max(0, Math.ceil((v.ph === 'reveal' ? C.reveal : v.ph === 'head' ? C.headStart : C.hunt) - v.pt)),
@@ -375,7 +384,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
         setWind(0.55);
-      } else cancelAnimationFrame(raf), drop(), setWind(0.3), ($('#picks').hidden = true);
+      } else cancelAnimationFrame(raf), drop(), setWind(0.3), gramStop(), ($('#picks').hidden = true);
     },
     /** A different game: forget the last one's clock and event numbers. */
     reset() {

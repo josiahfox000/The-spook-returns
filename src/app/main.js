@@ -5,7 +5,7 @@ import { cleanName } from '../core/sim.js';
 import { openTransport } from '../net/index.js';
 import { createSession, lookup } from '../net/session.js';
 import { createPlay } from './play.js';
-import { unlock, play, mute, setWind, silence } from './audio.js';
+import { unlock, play, mute, setWind, silence, gramState } from './audio.js';
 import atlas from '../gfx/atlas.json';
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.search);
@@ -300,4 +300,4 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => ph && e.preventDefault());
 document.addEventListener('touchmove', (e) => document.body.classList.contains('playing') && e.preventDefault(), { passive: false });
 screen_('home');
-Object.defineProperty(window, '__spook', { get: () => ({ S, P, room, ph, T }) });
+Object.defineProperty(window, '__spook', { get: () => ({ S, P, room, ph, T, gram: gramState() }) });

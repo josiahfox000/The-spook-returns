@@ -41,10 +41,17 @@ S['sunrise'] = verb(sum(at(4, (i*.16, np.sin(2*np.pi*f*T(3))*np.exp(-T(3)*1.3)+.
 S['tick'] = at(.1, (0, np.sin(2*np.pi*1150*T(.09))*np.exp(-T(.09)*60)))
 hb = lambda a: np.sin(2*np.pi*(44+30*np.exp(-T(.3)*25))*T(.3))*np.exp(-T(.3)*14)*a
 S['heart'] = at(.6, (0, hb(1)), (.2, hb(.7)))
+# The gramophone's own tune, for when the real record can't be reached, and the crackle over both
+note = lambda m, d, a=1: sum(np.sin(2*np.pi*440*2**((m-69)/12)*h*T(d))*v for h, v in ((1, 1), (2, .5), (3, .3), (4, .12)))*np.exp(-T(d)*1.7)*np.minimum(1, T(d)/.012)*a
+B = .46; w = []
+for bar, (root, ch, mel) in enumerate(zip((45, 41, 38, 40)*4, ((57, 60, 64), (57, 60, 65), (57, 62, 65), (56, 59, 64))*4, ((76, 0, 72), (77, 76, 72), (74, 0, 77), (76, 71, 68), (69, 71, 72), (72, 0, 69), (74, 72, 71), (71, 0, 68), (76, 77, 76), (81, 0, 77), (77, 74, 69), (68, 71, 76), (72, 71, 69), (65, 69, 72), (71, 69, 68), (69, 0, 0)))):
+    t0 = bar*3*B; w += [(t0, note(root, 1.6, .9))]+[(t0+k*B, note(n, .7, .22)) for k in (1, 2) for n in ch]+[(t0+k*B, note(n, 1.5, .62)) for k, n in enumerate(mel) if n]
+L = 48*B; x = at(L+2, *w); x[:2*SR] += x[int(L*SR):int(L*SR)+2*SR]; S['waltz'] = band(x[:int(L*SR)], 60, 6000)
+n = 6*SR; c = np.zeros(n); i = R.integers(0, n, 130); c[i] = R.standard_normal(130)**3; S['crackle'] = np.fft.irfft(np.fft.rfft(c)/(1+(np.fft.rfftfreq(n, 1/SR)/5000)**4), n)/3+band(noise(6), 300, 4000)*.012
 LOUD = dict(shriek=.98, wind=.5, step=.35, click=.4, tick=.35, creak0=.5, creak1=.5)
 def save(k):
     x = S[k]; x = x/np.abs(x).max()*LOUD.get(k, .8)
-    if k != 'wind': n = min(len(x), 800); x[-n:] *= np.linspace(1, 0, n)
+    if k not in ('wind', 'waltz', 'crackle'): n = min(len(x), 800); x[-n:] *= np.linspace(1, 0, n)
     p = f'{OUT}/{k}.wav'
     with wave.open(p, 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((x*32767).astype('<i2').tobytes())
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', p, '-b:a', '80k', f'{OUT}/{k}.mp3'], check=True); os.remove(p)

@@ -20,11 +20,20 @@ export async function lab() {
     }
   }).listen(0);
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const base = `http://localhost:${server.address().port}/`;
+  // Stands in for Apple's song search
+  const apple = (c) => c.route('https://itunes.apple.com/**', (r) => {
+    const u = new URL(r.request().url()), song = (artistName, trackName, f) => ({ artistName, trackName, previewUrl: base + 'audio/' + f });
+    r.fulfill({ contentType: 'text/javascript', body: `${u.searchParams.get('callback')}(${JSON.stringify({ results: [song('Somebody Else', 'The Spook Returns', 'wind.mp3'), song('KSHMR, B3nte & Badjack', 'The Spook Returns (Extended Mix)', 'wind.mp3'), song('KSHMR, B3nte & Badjack', 'The Spook Returns', 'waltz.mp3')] })})` });
+  });
   const errs = [], shared = await browser.newContext({ hasTouch: true });
+  await apple(shared);
   return {
-    browser, errs, base: `http://localhost:${server.address().port}/`,
+    browser, errs, base,
     async phone(name, query, { w = 844, h = 390, own = false, init } = {}) {
-      const c = own ? await browser.newContext({ hasTouch: true, viewport: { width: w, height: h } }) : shared, p = await c.newPage();
+      const c = own ? await browser.newContext({ hasTouch: true, viewport: { width: w, height: h } }) : shared;
+      if (own) await apple(c);
+      const p = await c.newPage();
       if (init) await p.addInitScript(init);
       await p.setViewportSize({ width: w, height: h });
       p.on('pageerror', (e) => errs.push(`${name}: ${e.message}`));

@@ -35,6 +35,10 @@ export function build(v, t) {
   for (const i of solid) {
     const shake = i.fake && v.pop ? Math.sin(t * 70) * 2 : 0;
     sp.push({ n: i.k, x: i.x + shake, y: i.y });
+    if (i.k === 'gramophone') for (const o of [0, 0.5]) {
+      const u = (t * 0.45 + o) % 1; // notes drifting out of the horn
+      sp.push({ n: 'note', x: i.x - 14 - u * 12 + Math.sin(u * 9 + o * 6) * 3, y: i.y - 40 - u * 26, g: i.y + 0.1, glow: 1 });
+    }
     (FLAMES[i.k] || []).forEach(([dx, dy], j) => {
       if (!v.flick) sp.push({ n: 'flame' + (Math.floor(t * 8 + j * 1.7 + i.x) % 3), x: i.x + dx, y: i.y - dy, g: i.y + 0.1, glow: 1 });
     });

@@ -31,6 +31,7 @@ export const KINDS = {
   crate: { w: 24, d: 11, h: 24 },
   barrel: { w: 20, d: 8, h: 28 },
   table: { w: 152, d: 24, h: 34 },
+  gramophone: { w: 26, d: 9, h: 50 },
   chair: { w: 16, d: 6, h: 36 },
 };
 export const DISGUISES = ['plant', 'armchair', 'clock', 'armor', 'lamp', 'sidetable'];
@@ -53,7 +54,7 @@ export const ROOMS = [
   room('Greenhouse', 'planter 128 106, planter 310 106, fountain 240 150, plant 60 104, plant 212 100, plant 424 106, sidetable 380 99, plant 100 196, armchair 384 200, planter 160 204', { windows: [110, 200, 290, 380], trap: { x: 390, y: 136 } }),
   room('Study', 'desk 122 142, shelf 68 93, clock 128 95, lamp 326 97, sidetable 370 98, plant 424 104, armchair 360 198, globe 178 192, sofa 98 206, candles 180 98', { windows: [300] }),
   room('Grand Hall', 'armor 196 98, armor 284 98, plant 60 104, plant 424 104, statue 124 146, statue 356 146, clock 110 95, sidetable 366 98, candles 140 200, candles 340 200, armchair 404 202, lamp 70 200'),
-  room('Ballroom', 'candles 64 101, sofa 128 101, plant 190 100, plant 290 100, sofa 367 101, armor 420 101, armchair 72 202, lamp 420 200, statue 340 170, clock 316 95', { windows: [85, 175] }),
+  room('Ballroom', 'candles 64 101, sofa 128 101, plant 190 100, plant 290 100, sofa 367 101, armor 420 101, armchair 72 202, lamp 420 200, statue 340 170, clock 316 95, gramophone 150 164', { windows: [85, 175] }),
   room('Trophy Room', 'case 68 98, case 128 98, armor 180 98, clock 238 95, lamp 356 97, armor 420 100, sofa 226 156, armchair 336 200, sidetable 178 202, candles 392 99', { north: 300, windows: [208], trap: { x: 84, y: 176 } }),
   room('Kitchen', 'stove 72 99, counter 160 99, counter 336 99, counter 240 164, crate 66 202, barrel 92 208, sidetable 420 104, plant 400 200, crate 350 208', { windows: [160] }),
   room('Dining Room', 'table 250 168, chair 200 138, chair 250 138, chair 300 138, armor 216 98, sidetable 258 98, clock 336 95, candles 392 100, plant 62 103, lamp 424 104, armchair 80 204', { north: 150, windows: [295], trap: { x: 404, y: 188 } }),

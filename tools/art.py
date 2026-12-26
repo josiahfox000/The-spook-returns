@@ -132,6 +132,11 @@ def _(c, x, g):
 @furn('globe', 28, 38)
 def _(c, x, g):
     c.box(x-1, g-10, x+1, g-2, '825031'); c.oval(x, g-1.5, 7, 2.2, '633a24'); c.tube([(x, g-21, 9.5), (x, g-20.9, 9.5)], ramp('14263a', '20405e', '386488', '6c98b0'), tw=.1); c.put(c.ell(x, g-21, 9.5, 9.5) & (c.N2 > .56), '7a7a42'); c.tube([(x-8, g-29, .8), (x+3, g-32, .8), (x+11, g-23, .8), (x+6, g-11, .8)], BR, amb=.5)
+@furn('gramophone', 44, 58)
+def _(c, x, g):
+    c.put(c.rect(x-12, g-20, x+12, g), rmp(WD, c.N3*.5+.3)); c.box(x-13, g-22, x+13, g-19, '825031'); c.box(x-9, g-16, x+9, g-4, '3a2015'); c.box(x-8, g-15, x+8, g-5, '633a24'); c.box(x-13, g-2, x+13, g, '3a2015')
+    c.oval(x, g-23, 11, 3, '0c0c10'); c.oval(x, g-23, 7, 1.8, '24242c'); c.oval(x, g-23, 2.6, 1, 'b3392f')
+    c.tube([(x+10, g-24, 1.6), (x+12, g-31, 1.8), (x+8, g-36, 2.6), (x+2, g-39, 5), (x-5, g-42, 10)], BR, tw=.2); c.oval(x-7, g-42.5, 8.6, 9.6, 'd3a742'); c.oval(x-7.6, g-42.5, 7.2, 8.2, '6a4512'); c.oval(x-7, g-42, 4.4, 5, '2a1808'); c.box(x+12, g-13, x+17, g-11, 'd3a742'); c.box(x+16, g-13, x+18, g-7, 'd3a742')
 @furn('statue', 34, 70)
 def _(c, x, g):
     c.put(c.rect(x-10, g-14, x+10, g), rmp(STN, c.N2*.4+.25)); c.box(x-11, g-16, x+11, g-13, 'b8b8b4'); c.box(x-11, g-2, x+11, g, '74747a')
@@ -172,6 +177,7 @@ S = {}
 def spr(name, c, ax, ay, **k): S[name] = (c, ax, ay, k)
 for k, (c, ax, ay) in F.items(): spr(k, c, ax, ay)
 # ------------------------------------------------------------ small things
+c = Cv(8, 11); c.oval(2.5, 8.5, 2.5, 2, 'f0d275'); c.box(4, 1, 5, 9, 'f0d275'); c.box(4, 1, 8, 3, 'f0d275'); spr('note', c, 4, 9)
 c = Cv(14, 10); c.box(1, 2, 10, 8, '3f8a3a'); c.box(1, 2, 10, 4, '6cc060'); c.box(1, 2, 3, 8, 'd3a742'); c.box(10, 3, 12, 7, 'e0e8ea'); spr('battery', c, 6, 8)
 for i, (dx, h) in enumerate(((0, 6), (.6, 7), (-.6, 6.5))):
     c = Cv(7, 10); c.put(((c.x-3-dx*(8-c.y)/8)/1.9)**2+((c.y-6)/h*1.8)**2 < 1, 'ffb347'); c.oval(3, 7, 1.2, 2, 'fff6d8'); spr(f'flame{i}', c, 3, 9)
