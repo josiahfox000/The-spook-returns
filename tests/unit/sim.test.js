@@ -30,9 +30,9 @@ test('three to eight players, one of each name and character', () => {
   assert.equal(G.join(s, 'a', { name: ' Jo ', ch: 'percy' }), null);
   assert.equal(s.p.a.name, 'Jo');
   assert.equal(G.join(s, 'b', { name: 'jo' }), 'name-taken');
-  assert.equal(G.join(s, 'b', { name: 'Bo', ch: 'percy' }), 'taken');
   assert.equal(G.join(s, 'b', { name: '  ' }), 'name');
-  assert.equal(G.join(s, 'b', { name: 'Bo', ch: 'mort' }), null);
+  assert.equal(G.join(s, 'b', { name: 'Bo', ch: 'percy' }), null);
+  assert.notEqual(s.p.b.ch, 'percy', 'a remembered character that is taken becomes a free one');
   assert.equal(G.choose(s, 'b', 'percy'), 'taken');
   assert.equal(G.start(s, 'a'), 'few');
   G.join(s, 'c', { name: 'Cy' });
@@ -198,6 +198,15 @@ test('stale, silly and hostile input is ignored', () => {
   G.input(s, a, `${seq + 1}|900|0|0|0|0`); assert.deepEqual(p.in, [1, 0], 'no speed hack');
   G.input(s, a, `${seq + 2}|0|0|999999|0|0`); run(s, 0.1); assert.ok(p.alive);
   G.input(s, 'nobody', '1|0|0|0|0|0');
+});
+test('a phone that blinks at the wrong moment still plays and still gets its turn', () => {
+  const s = G.newGame('X', 'a', 3); for (const i of 'abcd') G.join(s, i, { name: i });
+  run(s, 1); G.presence(s, 'd', false); assert.equal(G.start(s, 'a'), null);
+  assert.equal(s.rounds, 4); assert.ok(s.p.d.alive);
+});
+test('handoff at the very end of the score screen does not end the game', () => {
+  const s = game(4); s.pt = 179.99; run(s, 0.1); run(s, 14.7); assert.equal(s.ph, 'score');
+  const r = G.resume(G.checkpoint(s), prey(s)[0]); run(r, 3.6); assert.equal(r.ph, 'reveal'); assert.equal(r.round, 2);
 });
 test('lobby forgets people who left', () => {
   const s = G.newGame('X', 'a'); G.join(s, 'a', { name: 'a' }); G.join(s, 'b', { name: 'b' });

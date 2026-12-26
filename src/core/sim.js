@@ -16,6 +16,8 @@ const pick = (s, a) => a[Math.floor(rnd(s) * a.length)];
 const emit = (s, k, o = {}) => s.ev.push({ n: ++s.evn, at: s.clock, k, ...o });
 const active = (s) => s.ph === 'reveal' || s.ph === 'head' || s.ph === 'hunt';
 export const online = (s) => s.seats.filter((id) => s.p[id].on);
+/** Here, or gone so briefly that we act as if they were. */
+const around = (s, id) => !!s.p[id] && (s.p[id].on || s.clock - s.p[id].off <= C.dropGrace);
 export const living = (s) => s.seats.filter((id) => s.p[id].alive && id !== s.mon);
 export const isGhost = (s, id) => id !== s.mon && !s.p[id].alive;
 export const cleanName = (n) =>
@@ -38,8 +40,7 @@ export function join(s, id, { name, ch } = {}) {
   if (s.seats.length >= C.maxPlayers) return 'full';
   if (s.seats.some((i) => s.p[i].name.toLowerCase() === name.toLowerCase())) return 'name-taken';
   const used = s.seats.map((i) => s.p[i].ch);
-  if (ch && used.includes(ch)) return 'taken';
-  if (!CHARS.some((c) => c.id === ch)) ch = CHARS.find((c) => !used.includes(c.id)).id;
+  if (used.includes(ch) || !CHARS.some((c) => c.id === ch)) ch = CHARS.find((c) => !used.includes(c.id)).id;
   s.seats.push(id);
   s.p[id] = { name, ch, on: true, off: 0, score: 0, gain: 0, caught: 0, alive: false, room: 4, x: 240, y: 180, d: 0, mv: 0, lit: false, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, seq: 0, in: null, ca: 0, cb: 0, h: [] };
   if (s.ph !== 'lobby' && s.ph !== 'over') s.order.push(id), s.rounds++; // came late: haunts this round, plays the next
@@ -66,7 +67,7 @@ export function start(s, id) {
   const on = online(s);
   if (on.length < C.minPlayers) return 'few';
   for (const i of s.seats) s.p[i].score = s.p[i].caught = s.p[i].gain = 0;
-  s.order = [...on];
+  s.order = s.seats.filter((i) => around(s, i));
   for (let i = s.order.length - 1; i > 0; i--) {
     const j = Math.floor(rnd(s) * (i + 1));
     [s.order[i], s.order[j]] = [s.order[j], s.order[i]];
@@ -92,14 +93,14 @@ function nextRound(s) {
   s.note = '';
   while (s.order.length) {
     const id = s.order.shift();
-    if (s.p[id]?.on) {
+    if (around(s, id)) {
       s.mon = id;
       break;
     }
-    if (s.p[id] && !s.defer[id] && s.order.some((o) => s.p[o]?.on)) (s.defer[id] = 1), s.order.push(id);
+    if (s.p[id] && !s.defer[id] && s.order.some((o) => around(s, o))) (s.defer[id] = 1), s.order.push(id);
     else s.rounds--;
   }
-  if (!s.mon || online(s).length < 2) {
+  if (!s.mon || s.seats.filter((id) => around(s, id)).length < 2) {
     s.mon = null;
     return phase(s, 'over');
   }
@@ -111,7 +112,7 @@ function nextRound(s) {
     const p = s.p[id];
     p.gain = 0;
     p.caught = 0;
-    p.alive = p.on;
+    p.alive = around(s, id);
     let at = { x: 240, y: 170 };
     if (id !== s.mon)
       for (let n = 0; n < 40; n++) {
@@ -119,7 +120,7 @@ function nextRound(s) {
         if (used.every((u) => Math.hypot(u.x - at.x, u.y - at.y) > 28)) break;
       }
     used.push(at);
-    Object.assign(p, { room: 4, x: at.x, y: at.y, d: Math.PI / 2, mv: 0, lit: p.on && id !== s.mon, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, h: [] });
+    Object.assign(p, { room: 4, x: at.x, y: at.y, d: Math.PI / 2, mv: 0, lit: p.alive && id !== s.mon, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, h: [] });
   }
   s.batts = [];
   const rooms = ROOMS.map((_, i) => i).filter((i) => i !== 4);
@@ -330,6 +331,6 @@ export function resume(json, id) {
   for (const i of s.seats) Object.assign(s.p[i], { h: [], in: null, on: i === id, off: s.clock });
   s.ref = id;
   delete s.leaving;
-  if (active(s)) s.pause = C.resumePause;
+  if (active(s) || s.ph === 'score') s.pause = C.resumePause;
   return s;
 }

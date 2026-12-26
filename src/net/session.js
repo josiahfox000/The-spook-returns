@@ -19,11 +19,13 @@ export async function latestRoom(T, code) {
   while (n < 200 && (await T.hostOf(roomKey(code, n + 1)))) n++;
   return n;
 }
+// A phone can die between opening a room and writing in it, so fall back to the room before.
+const newest = async (T, code, n) => (await T.readPublic(roomKey(code, n))) ?? (n > 1 ? await T.readPublic(roomKey(code, n - 1)) : null);
 /** Is there a game to join? Returns null, or why not. */
 export async function lookup(T, code, times = TIMES) {
   const n = await latestRoom(T, code);
   if (!n) return 'nogame';
-  const raw = await T.readPublic(roomKey(code, n)),
+  const raw = await newest(T, code, n),
     s = parse(raw);
   if (raw && !s) return 'version';
   if (!s || T.now() - s.at > times.stale) return 'ended';
@@ -48,7 +50,8 @@ export function createSession({ T, name, ch, times = {} }) {
     lastJson = '',
     dirty = false,
     beat = 0,
-    errN = 0;
+    errN = 0,
+    spoke = 0;
   const heard = {},
     errs = {},
     cb = { room() {}, view() {}, status() {}, error() {} };
@@ -57,13 +60,14 @@ export function createSession({ T, name, ch, times = {} }) {
   const status = (t) => cb.status(t);
   function tell(s) {
     last = s;
+    if (s.p[me]) ch = s.p[me].ch;
     cb.room(s);
     const e = s.errs?.[me];
     if (e && e.n > errN) (errN = e.n), cb.error(e.why);
   }
   // ---- being the referee
   function fail(id, why) {
-    if (!why) return;
+    if (!why) return void delete errs[id];
     if (id === me) return cb.error(why);
     errs[id] = { n: Date.now(), why };
   }
@@ -177,7 +181,7 @@ export function createSession({ T, name, ch, times = {} }) {
   }
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function takeOver() {
-    if (moving || game || closed) return;
+    if (moving || game || closed || asleep) return;
     moving = true;
     status('moving');
     const from = n,
@@ -186,20 +190,22 @@ export function createSession({ T, name, ch, times = {} }) {
     let place = line.indexOf(me);
     if (place < 0) place = line.length + Math.random();
     await wait(place * X.turn);
-    const over = () => closed || n !== from || game || !moving;
+    const over = () => closed || n !== from || game || !moving || asleep;
     try {
-      if (over()) return;
+      if (over()) return void (moving = false);
       // Ask the server, not our memory: this proves we're online and that the referee really has stopped.
-      const s = parse(await T.readPublic(roomKey(code, from)));
-      if (over()) return;
-      if (!s || (!s.leaving && (s.clock !== last?.clock || s.at !== last?.at))) {
+      const raw = await T.readPublic(roomKey(code, from)),
+        s = raw ? parse(raw) : last; // an empty room means its referee died while opening it
+      if (over()) return void (moving = false);
+      if (!s || (raw && !s.leaving && (s.clock !== last?.clock || s.at !== last?.at))) {
         moving = false;
         heardRef = now();
         return status('ok');
       }
-      if (await T.hostOf(roomKey(code, from + 1))) return void (over() || follow());
-      if (over()) return;
-      if (!(await T.claim(roomKey(code, from + 1)))) return void (over() || follow());
+      const h = await T.hostOf(roomKey(code, from + 1));
+      if (h && h !== me) return void (moving = false, follow());
+      if (over()) return void (moving = false);
+      if (!(await T.claim(roomKey(code, from + 1)))) return void (moving = false, follow());
       if (closed || n !== from) return;
       shut();
       openAsRef(from + 1, G.resume(JSON.stringify(s), me));
@@ -210,8 +216,9 @@ export function createSession({ T, name, ch, times = {} }) {
   }
   let lastWatch = 0;
   function watchdog() {
-    if (closed || game || !link) return;
+    if (closed || game || !link || asleep) return;
     const t = now();
+    if (t - spoke > 1500) (spoke = t), link.input(`hi ${Date.now()}|`); // on screens with no controls, silence would look like leaving
     if (t - lastWatch > X.gap || !T.online()) heardRef = Math.max(heardRef, t - X.silent / 2); // this phone was asleep or offline: that silence proves nothing
     lastWatch = t;
     if (!T.online() && t - heardRef > X.silent / 3) status('offline');
@@ -252,8 +259,8 @@ export function createSession({ T, name, ch, times = {} }) {
       code = c;
       const num = await latestRoom(T, c);
       if (!num) throw new Error('nogame');
-      const s = parse(await T.readPublic(roomKey(c, num)));
-      if (s) last = s;
+      const s = parse(await newest(T, c, num));
+      if (s) (last = s), (errN = s.errs?.[me]?.n || 0); // old complaints are not about this visit
       if (s && (await T.hostOf(roomKey(c, num))) === me) return openAsRef(num, G.resume(JSON.stringify(s), me)); // the referee reloaded the page
       openAsPeer(num);
     },
@@ -264,12 +271,13 @@ export function createSession({ T, name, ch, times = {} }) {
     },
     input(str) {
       if (game) G.input(game, me, str);
-      else link?.input(str);
+      else if (link) (spoke = now()), link.input(str);
     },
     /** The page is being hidden (or came back). A sleeping phone can't referee. */
     sleep(yes) {
       if (yes === asleep) return;
       asleep = yes;
+      if (!yes) (heardRef = now()), (sentJoin = 0);
       if (!game) return;
       if (yes) publish({ leaving: 1 });
       else (lastTick = now()), publish();

@@ -7,11 +7,11 @@ const zz = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, what, ms = 6000) => { for (let t = 0; t < ms; t += 20) { if (f()) return; await zz(20); } assert.fail('timed out: ' + what); };
 const all = [];
 after(() => all.forEach((x) => x.close()));
-async function phone(hub, id, code) {
-  const T = hub.phone(id), S = createSession({ T, name: 'P' + id, times });
+async function phone(hub, id, code, o = {}) {
+  const T = hub.phone(id), S = createSession({ T, name: o.name || 'P' + id, ch: o.ch, times: o.times || times });
   Object.assign(S, { T, views: 0, errs: [], state: '' });
   S.on('view', (v) => { S.views++; S.v = v; }); S.on('error', (e) => S.errs.push(e)); S.on('status', (t) => (S.state = t));
-  let seq = 1; S.beat = setInterval(() => S.input(`${seq++}|0|0|0|0|0`), 60);
+  let seq = 1; S.beat = !o.quiet && setInterval(() => S.input(`${seq++}|0|0|0|0|0`), 60);
   const c0 = S.close; S.close = () => (clearInterval(S.beat), c0()); S.die = () => (clearInterval(S.beat), S.T.setOnline(false), S.T.online = () => false, S.sleep(true));
   all.push(S);
   code ? await S.enter(code) : await S.create();
@@ -76,4 +76,25 @@ test('typing a code: unknown, old, or after handoffs', async () => {
   const { hub, P } = await table(3); assert.equal(await lookup(hub.phone('q'), 'ZZZZ'), 'nogame');
   hub.store.set(roomKey('OLDD', 1) + '/host', 'x'); hub.store.set(roomKey('OLDD', 1) + '/public', JSON.stringify({ v: 1, at: 5 })); assert.equal(await lookup(hub.phone('q'), 'OLDD'), 'ended');
   P[0].die(); await until(() => P[1].ref, 'moved'); const z = await phone(hub, 'z', P[0].code); assert.equal(z.n, 2); await until(() => P[1].room.p.z, 'in');
+});
+test('phones that just sit in the lobby stay online', async () => {
+  const hub = memoryHub(), o = { quiet: 1, times: { away: 2500 } }, a = await phone(hub, 'a', null, o); await phone(hub, 'b', a.code, o); await phone(hub, 'c', a.code, o);
+  await until(() => a.room.seats.length === 3, 'in'); let off = 0; for (let i = 0; i < 60; i++) { if (!a.room.p.b.on || !a.room.p.c.on) off++; await zz(100); } assert.equal(off, 0);
+});
+test('name taken, then a new name: in', async () => {
+  const { hub, P } = await table(3), bad = await phone(hub, 'x', P[0].code, { name: 'Pb' }); await until(() => bad.errs.includes('name-taken'), 'told'); bad.close();
+  const ok = await phone(hub, 'x', P[0].code, { name: 'Fresh' }); await until(() => ok.room.p.x, 'in'); await zz(400); assert.deepEqual(ok.errs, []);
+});
+test('remembered character already taken: seated with another', async () => {
+  const { hub, P } = await table(3), x = await phone(hub, 'x', P[0].code, { ch: P[0].room.p.a.ch }); await until(() => x.room.p.x, 'in'); await zz(300); assert.deepEqual(x.errs, []); assert.notEqual(x.room.p.x.ch, x.room.p.a.ch);
+});
+test('a phone dies while opening the next room: the game still goes on', async () => {
+  const { hub, P } = await table(3); hub.store.set(roomKey(P[0].code, 2) + '/host', 'ghost'); P[0].die();
+  await until(() => P[1].ref || P[2].ref, 'somebody took over', 12000); assert.equal(await lookup(hub.phone('q'), P[0].code), null);
+  await until(() => P[1].n === P[2].n && P.slice(1).filter((p) => p.ref).length === 1 && P[1].room.seats.length === 3, 'together', 8000);
+});
+test('a hidden phone goes away and never referees', async () => {
+  const { P } = await table(3); clearInterval(P[1].beat); P[1].sleep(true); await zz(1800); assert.equal(P[0].room.p.b.on, false);
+  P[0].sleep(true); await until(() => P[2].ref, 'the visible one', 4000); assert.equal(P[2].n, 2); assert.ok(!P[1].ref);
+  P[1].sleep(false); P[1].beat = setInterval(() => 0, 1e6); await until(() => P[1].n === 2 && P[2].room.p.b.on, 'welcome back');
 });

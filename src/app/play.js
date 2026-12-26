@@ -353,6 +353,13 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
         setWind(0.55);
       } else cancelAnimationFrame(raf), drop(), setWind(0.3), ($('#picks').hidden = true);
     },
+    /** A different game: forget the last one's clock and event numbers. */
+    reset() {
+      evn = -1;
+      v = null;
+      skew = null;
+      this.newRound();
+    },
     newRound() {
       me = null;
       buf = [];

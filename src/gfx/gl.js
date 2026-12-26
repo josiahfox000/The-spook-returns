@@ -79,7 +79,7 @@ export async function createRenderer(canvas) {
   }
   setup();
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
-  canvas.addEventListener('webglcontextrestored', setup);
+  canvas.addEventListener('webglcontextrestored', () => (setup(), size(canvas.width)));
   function size(vw) {
     if (R.vw === vw && canvas.width === vw) return;
     canvas.width = R.vw = vw;

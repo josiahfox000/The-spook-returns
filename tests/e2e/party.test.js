@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { lab, enter, state, SHOT } from './helpers.js';
 const N = 8;
 test('eight phones, one of them dies while refereeing', { timeout: 170000 }, async () => {
-  const L = await lab(), Q = 'net=local&hunt=9&headStart=2&reveal=1.5&score=2.5&fps=5';
+  const L = await lab(), Q = 'net=local&hunt=6&headStart=1&reveal=1&score=1.5&fps=5';
   try {
     const P = [await L.phone('p0', Q)];
     await enter(P[0], 'Josiah');

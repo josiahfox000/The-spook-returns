@@ -47,7 +47,8 @@ let T = null,
   ph = '',
   round = 0,
   busy = false,
-  toastT = 0;
+  toastT = 0,
+  seen = { n: 0, c: 0 }; // newest view, to spot checkpoints that arrive late
 const soft = () => store.get('soft') === '1';
 function toast(t) {
   const el = $('#toast');
@@ -88,9 +89,18 @@ async function begin(code) {
       const no = await lookup(T, code);
       if (no) return oops(no);
     }
+    S?.close();
+    P.reset();
+    ph = '';
+    round = 0;
+    seen = { n: 0, c: 0 };
     S = createSession({ T, name, ch: store.get('ch') || undefined });
     hook(S);
     code ? await S.enter(code) : await S.create();
+    const mine = S;
+    for (let i = 0; i < 120 && S === mine && !S.room?.p[S.me]; i++) await new Promise((r) => setTimeout(r, 100));
+    if (S !== mine) return; // turned away; the reason is already on screen
+    if (!S.room?.p[S.me]) throw new Error('offline');
     history.replaceState(null, '', link());
     oneTab();
     awake();
@@ -138,6 +148,7 @@ function hook(s) {
   s.on('room', (r) => s === S && onRoom(r));
   s.on('view', (v) => {
     if (s !== S || !v) return;
+    seen = { n: s.n, c: v.c };
     if (v.ph !== ph) turn(v.ph);
     P.onView(v);
   });
@@ -153,7 +164,8 @@ function onRoom(r) {
   P.setRoom(r, S.me);
   if (!r.p[S.me]) return; // still being let in
   if (r.round !== round) (round = r.round), P.newRound();
-  if (r.ph !== ph && (!S.ref || r.ph === 'lobby')) turn(r.ph);
+  const late = r.n === seen.n && r.clock < seen.c - 0.02;
+  if (r.ph !== ph && !late && (!S.ref || r.ph === 'lobby')) turn(r.ph);
   if (ph === 'lobby') lobby();
   if (ph === 'score' || ph === 'over') scores();
 }
