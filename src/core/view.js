@@ -17,10 +17,11 @@ function walkTo(me, b) {
   }
   return [far + Math.hypot(b.x - x, (b.y - y) * 1.4), Math.max(-0.7, Math.min(0.7, (pan ?? b.x - me.x) / 240))];
 }
-/** AJR mode: how loud the song is for somebody standing here, 0 to 1, and from which side. */
+/** AJR mode: how loud the song is for somebody standing here, 0 to 1, and from which side. A faint thump through the walls; clear only once one of them is in the room. */
 export function loudness(s, me) {
   const [far, pan] = s.band.map((b) => walkTo(me, b)).sort((a, b) => a[0] - b[0])[0];
-  return [+(Math.max(0, 1 - far / C.bandEar) ** 2).toFixed(3), +pan.toFixed(2)];
+  const loud = s.band.some((b) => b.room === me.room) ? 0.35 + 0.45 * Math.max(0, 1 - far / 420) : 0.07 * Math.max(0, 1 - far / C.bandEar);
+  return [+loud.toFixed(3), +pan.toFixed(2)];
 }
 const bandIn = (s, room) => s.band.flatMap((b, k) => (b.room === room ? [[k, R(b.x), R(b.y), b.d, b.mv, s.clock < b.stun ? 1 : 0]] : []));
 const nextDoor = (room, to) => doorsOf(room).some((d) => d.side !== 'trap' && d.to === to);

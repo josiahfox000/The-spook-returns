@@ -173,7 +173,7 @@ export function fit(r, k, x, y, people = []) {
     py - d >= FLOOR.y0 - 8 &&
     py <= FLOOR.y1 &&
     !ROOMS[r].items.some((i) => Math.abs(px - i.x) < (w + KINDS[i.k].w) / 2 && py > i.y - KINDS[i.k].d && py - d < i.y) &&
-    !DOORS[r].some((e) => Math.abs(px - e.x) < w / 2 + 24 && Math.abs(py - d / 2 - e.y) < d / 2 + 18) &&
+    !(r === FRONT.room ? [...DOORS[r], FRONT] : DOORS[r]).some((e) => Math.abs(px - e.x) < w / 2 + 24 && Math.abs(py - d / 2 - e.y) < d / 2 + 18) &&
     !people.some((p) => hits({ k, x: px, y: py }, p.x, p.y));
   for (let rad = 0; rad <= 30; rad += 3)
     for (let a = 0; a < (rad ? 16 : 1); a++) {

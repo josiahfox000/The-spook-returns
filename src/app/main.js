@@ -177,12 +177,14 @@ const link = () => {
 function leave() {
   S?.close();
   S = room = null;
+  $('#net').hidden = true;
   ph = '';
   P?.show(false);
   V?.show(false);
   document.body.classList.remove('tv', 'playing');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setWind(0);
+  $('#net').hidden = true;
   const u = new URL(location.href);
   u.searchParams.delete('r');
   u.searchParams.delete('tv');
@@ -205,12 +207,14 @@ function hook(s) {
   s.on('view', (v) => {
     if (s !== S || !v) return;
     seen = { n: s.n, c: v.c };
-    if (s.watch) return void (v.ph !== ph && room && tvTurn(v.ph), V.onView(v));
-    if (v.ph !== ph) turn(v.ph);
+    const early = (v.ph === 'score' || v.ph === 'over') && room?.ph !== v.ph; // the points come with the checkpoint, a moment later
+    if (s.watch) return void (v.ph !== ph && room && !early && tvTurn(v.ph), V.onView(v));
+    if (v.ph !== ph && !early) turn(v.ph);
     P.onView(v);
   });
   s.on('error', (e) => {
     if (e === 'name-taken' || e === 'full' || e === 'name') leave();
+    if (e === 'name-taken') $('#code').value = s.code; // so another name is all they have to type
     if (e === 'taken') store.set('ch', '');
     oops(e);
   });
@@ -223,7 +227,7 @@ function onRoom(r) {
     if (r.round !== round) (round = r.round), V.newRound();
     if (r.ph !== ph && !(V.debug.v && performance.now() - V.debug.seen < 1500 && r.clock < V.debug.v.c)) tvTurn(r.ph);
     tvWho();
-    if (ph === 'score' || ph === 'over') scores();
+    if (r.ph === ph && (ph === 'score' || ph === 'over')) scores();
     return;
   }
   P.setRoom(r, S.me);
@@ -232,7 +236,7 @@ function onRoom(r) {
   const late = r.n === seen.n && r.clock < seen.c - 0.02;
   if (r.ph !== ph && !late && (!S.ref || r.ph === 'lobby')) turn(r.ph);
   if (ph === 'lobby') lobby();
-  if (ph === 'score' || ph === 'over') scores();
+  if (r.ph === ph && (ph === 'score' || ph === 'over')) scores();
 }
 function turn(p) {
   if (!room?.p[S.me]) return; // not let in yet; the next update tries again
@@ -241,7 +245,7 @@ function turn(p) {
   const game = p === 'reveal' || p === 'head' || p === 'hunt';
   if (p === 'reveal' && from !== 'reveal') P.newRound();
   // let the scream finish before the scoreboard covers it
-  if (!game && P.scaring) return void setTimeout(() => S && ph === p && show(p), 1500);
+  if (!game && P.scaring) return void setTimeout(() => S && ph === p && show(p, from), 1500);
   show(p, from);
 }
 function show(p, from) {
@@ -249,6 +253,7 @@ function show(p, from) {
   P.show(game);
   document.body.classList.toggle('playing', game);
   if (game) {
+    $('#help').close(); // it would cover the game, and can't be scrolled to its button now
     screen_('');
     if (p === 'reveal') play('reveal', 0.9);
     if (p === 'hunt' && from === 'head') play('bell', 0.9);
@@ -311,7 +316,7 @@ function lobby() {
     b.setAttribute('aria-pressed', b.dataset.mode === (r.mode || ''));
     b.disabled = !boss;
   });
-  $('#modewhat').textContent = r.mode ? 'Three crazy band members hunt all of you. The louder the song, the closer they are. Play with friends or alone.' : 'One of you is the Spook each round. Everybody gets a turn.';
+  $('#modewhat').textContent = r.mode ? 'Three crazy band members hunt all of you. Hear their song clearly? One of them is in the room. Play with friends or alone.' : 'One of you is the Spook each round. Everybody gets a turn.';
   $('#waiting').hidden = boss;
 }
 $('#chars').innerHTML = CHARS.map((c) => `<button data-ch="${c.id}" aria-label="${c.name}, ${c.job}">${pic(c.id + '_f0', 1.3)}</button>`).join('');

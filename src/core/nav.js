@@ -3,9 +3,9 @@ import { C } from './config.js';
 import { FLOOR, KINDS, ROOMS, OUT, doorAt, free } from './map.js';
 const G = 6,
   NX = Math.floor((FLOOR.x1 - FLOOR.x0) / G) + 1,
-  NY = Math.floor((FLOOR.y1 - FLOOR.y0) / G) + 1;
+  NY = Math.ceil((FLOOR.y1 - FLOOR.y0) / G) + 1;
 const px = (i) => FLOOR.x0 + (i % NX) * G,
-  py = (i) => FLOOR.y0 + ((i / NX) | 0) * G;
+  py = (i) => Math.min(FLOOR.y1, FLOOR.y0 + ((i / NX) | 0) * G); // the last row is the very front edge: there's room to stand in front of a sofa
 const len = (dx, dy) => Math.hypot(dx, dy / C.depth); // up and down is slower
 const hit = (f, x, y) => Math.abs(x - f.x) < KINDS[f.k].w / 2 + 5 && y > f.y - KINDS[f.k].d - 3 && y < f.y + 3;
 const ok = (r, x, y, f) => free(r, x, y) && !(f && hit(f, x, y));

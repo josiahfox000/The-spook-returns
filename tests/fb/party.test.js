@@ -49,3 +49,34 @@ test('four separate phones over Firebase: direct links, one without, and a hando
     assert.deepEqual(L.errs, []);
   } finally { await L.close(); }
 });
+test('a phone whose line stalls does not steal the job, and a TV with a direct link is not also fed through Firebase', { timeout: 60000 }, async () => {
+  const L = await lab(), held = [];
+  let stalled = false;
+  try {
+    const a = await L.phone('a', Q, { own: true });
+    await enter(a, 'Josiah');
+    const code = (await state(a)).code;
+    // b's line can go silent without closing, like bad Wi-Fi
+    const b = await L.phone('b', '', { own: true, init: noRtc });
+    await b.routeWebSocket(/^ws/, (ws) => { const s = ws.connectToServer(), pass = (to) => (m) => (stalled ? held.push([to, m]) : to.send(m)); ws.onMessage(pass(s)); s.onMessage(pass(ws)); });
+    await b.goto(`${L.base}?${Q}&r=${code}`);
+    await enter(b, 'Pal b', code);
+    const tv = await L.phone('tv', 'net=local', { own: true, w: 1280, h: 720 });
+    let fed = 0;
+    tv.on('websocket', (w) => w.on('framereceived', ({ payload }) => /private\/\w+\/s"/.test(payload) && fed++));
+    await tv.goto(`${L.base}?${Q}&tv=${code}`);
+    await a.click('#modes [data-mode=ajr]');
+    await a.click('#start');
+    await tv.waitForFunction(() => __spook.S?.direct && __spook.V?.debug.v?.ph === 'hunt', null, { timeout: 15000 });
+    fed = 0;
+    stalled = true;
+    await a.waitForTimeout(6000);
+    stalled = false;
+    for (const [to, m] of held) to.send(m);
+    await a.waitForTimeout(4000);
+    assert.equal((await state(a)).n, 1);
+    assert.equal((await state(a)).ref, true, 'the referee keeps the job');
+    assert.equal((await state(b)).ref, false);
+    assert.ok(fed < 5, `${fed} views also went to the TV through Firebase`);
+  } finally { await L.close(); }
+});

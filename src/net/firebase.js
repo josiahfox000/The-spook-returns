@@ -35,9 +35,12 @@ export async function open(config) {
   onValue(ref(db, '.info/connected'), (s) => (up = s.val() === true));
   onValue(ref(db, '.info/serverTimeOffset'), (s) => (skew = s.val() || 0));
   // get() may answer from memory while offline, so insist on a live line first
-  const read = async (path) => {
+  const online = async () => {
     for (let i = 0; i < 60 && !up; i++) await new Promise((r) => setTimeout(r, 100));
     if (!up) throw new Error('offline');
+  };
+  const read = async (path) => {
+    await online();
     return (await soon(get(ref(db, path)))).val();
   };
   return {
@@ -45,7 +48,12 @@ export async function open(config) {
     now: () => Date.now() + skew,
     online: () => up,
     hostOf: (key) => read(`${R(key)}/host`),
-    readPublic: async (key) => (await read(`${R(key)}/public`))?.json ?? null,
+    async readPublic(key) {
+      // While we listen to a room get() answers from memory, and a stalled line still looks live. So make the server answer something first.
+      await online();
+      await soon(onDisconnect(ref(db, `${R(key)}/presence/${uid}/ping`)).cancel());
+      return (await read(`${R(key)}/public`))?.json ?? null;
+    },
     async claim(key) {
       if (!up) throw new Error('offline');
       try {

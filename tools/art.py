@@ -258,32 +258,56 @@ BP = dict(
  adam=dict(coat='30508c', lite='5480c4', leg='1c1c26', hair='3a2418', skin='dcae8a', beard='4a2e1c', shirt='d8d4cc', bass=1),
  ryan=dict(coat='3a7a54', lite='62ac7c', leg='4a3a30', hair='6a4426', skin='e4b896', shirt='f0d275', glass=1, uke=1))
 def bandman(p, face, fr):
-    q = person(p, face, fr); c = Cv(60, 62); x, g = 30, 58; c.A[4:, 10:50] = q.A; c.M[4:, 10:50] = q.M; y = g-(1 if fr else 0); b = lambda x0, y0, x1, y1, k: c.box(x+x0, y+y0, x+x1, y+y1, k)
-    if p.get('cap'):  # trapper hat with the flaps down
+    """Out of their minds: arms flung about, leaning into it, head jerking to one side then the other."""
+    q = person({k: v for k, v in p.items() if k != 'glass'}, face, fr); c = Cv(92, 72); x, g = 46, 67; bob = 1 if fr else 0; y = g-bob; side = face == 's'
+    if side: q.M[24:31, 25:] = False; q.M[24:29, 22:25] = True; q.A[24:29, 22:25] = hx(p['coat'])
+    else: q.M[23:41, :15] = False; q.M[23:41, 25:] = False
+    jerk = (0, -2, 2)[fr]
+    for r in range(58):  # lean the body, throw the head
+        up = 54-r; o = round((up-12)*.2) if side and up > 12 else 0; o += jerk if up > 31 else 0; X = x-20+o
+        c.A[9+4+r, X:X+40] = q.A[r]; c.M[9+4+r, X:X+40] = q.M[r]
+    lean = lambda h: round((h-12)*.2) if side and h > 12 else 0
+    def limb(pts, k, r):
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            for t in np.linspace(0, 1, 24): c.put((c.x-(x+x0+(x1-x0)*t))**2+(c.y-(y+y0+(y1-y0)*t))**2 < r*r, k)
+    def arm(pts, k, spread):
+        limb(pts, k, 2.3); hx0, hy0 = pts[-1]; limb([(hx0, hy0), (hx0+.1, hy0)], p['skin'], 2.5); a = math.atan2(hy0-pts[-2][1], hx0-pts[-2][0])
+        for d in (-.95, -.35, .3, .95): limb([(hx0, hy0), (hx0+math.cos(a+d)*spread, hy0+math.sin(a+d)*spread)], p['skin'], .9)
+        return a
+    dk = '%02x%02x%02x' % tuple(int(v*.62) for v in hx(p['coat'])); L = lean(28)
+    def tool(at, a):  # whatever they were holding, now a weapon
+        hx0, hy0 = at; e = lambda n: (hx0+math.cos(a)*n, hy0+math.sin(a)*n)
+        if p.get('uke'): limb([at, e(9)], '3a2418', 1.4); limb([e(12), e(13)], 'b87838', 4.6); limb([e(17), e(18)], 'b87838', 3.6); limb([e(13), e(13.2)], '1c1410', 1.5)
+        elif p.get('cap'): limb([at, e(5)], '707078', 1.5); limb([e(7), e(7.2)], 'd8d8c8', 2.8)
+    if p.get('bass'):  # the bass bangs about on their back
+        neck = [(-6+L, -20), (-17+L//2, -46)] if side else [(6, -14), (17, -48)]; M = c.M.copy(); A = c.A.copy(); limb(neck, '3a2418', 1.5); limb([neck[1], (neck[1][0]+.1, neck[1][1]-2)], 'a83040', 2.8); limb([neck[0], (neck[0][0]+.5, neck[0][1]+4)], 'a83040', 6.5 if face != 'f' else 5)
+        if face != 'b': c.A[M] = A[M]
+    if side:
+        far = [(3+L, -27), (12+L, -31+fr*2), (20+L, (-40, -33, -44)[fr])]; near = [(1+L, -26), (10+L, (-22, -30, -20)[fr]), (20+L, (-28, -41, -23)[fr])]
+        arm(far, dk, 6); a = arm(near, p['lite'], 6.5); tool(near[-1], a-.5) if not p.get('bass') else None
+    else:
+        hi, lo = [(5, -27), (14, -33), (17, -48)], [(5, -27), (15, -26), (25, -32)]; l, r = ((hi, hi), (hi, lo), (lo, hi))[fr]
+        a = arm([(-u, v) for u, v in l], dk, 6.5); b = arm(r, p['lite'], 6.5); tool(r[-1], b) if not p.get('bass') else None
+    hxx = x+lean(36)+jerk; b = lambda x0, y0, x1, y1, k: c.box(hxx+x0, y+y0, hxx+x1, y+y1, k)
+    if p.get('cap'):  # trapper hat, flaps flying
         b(-6, -46, 6, -39, '6a3a24'); b(-5, -48, 5, -45, '7e4a30'); b(-6, -40, 6, -37 if face != 'b' else -34, 'd8c4a0')
-        for k in ((-7, 5) if face != 's' else (-4,)): b(k, -39, k+(2 if face != 's' else 4), -29, '6a3a24'); b(k, -31, k+(2 if face != 's' else 4), -28, 'd8c4a0')
-    else:  # big curls
-        r = 5 if p.get('uke') else 3
-        for i in range(9): a = math.pi*(1+i/8); c.oval(x+math.cos(a)*5-(face == 's'), y-39+math.sin(a)*4, r*.62, r*.62, p['hair'] if i % 2 else '8a5c36' if p.get('uke') else '4c3020')
-    for key, wood, lite, r, n in (('bass', 'a83040', 'd85a60', 7, 19), ('uke', 'b87838', 'e0a860', 5, 11)):
-        if not p.get(key): continue
-        if face == 'b':
-            for i in range(20): b(-7+i*14//20, -30+i, -5+i*14//20, -29+i, '1c1410')
-            continue
-        o = 3 if face == 's' else 0
-        for i in range(n*2): c.put((np.abs(c.x-(x+o+2+i*.5)) < 1.1) & (np.abs(c.y-(y-20-i*.3)) < 1.3), '3a2418')
-        c.oval(x+o+2+n, y-20-n*.6, 2.4, 2, wood); c.oval(x+o-3, y-18, r, r*.72, wood); c.oval(x+o+1, y-20, r*.7, r*.55, wood); c.oval(x+o-4, y-20, r*.5, r*.3, lite); c.oval(x+o, y-19, 1.6, 1.4, '1c1410')
-        b(o+8, -26 if key == 'bass' else -25, o+11, -22, p['skin']); b(o-2, -20+(fr == 1)*2, o+1, -17+(fr == 1)*2, p['skin'])
-    if face == 'f': b(-3, -33, 3, -31, 'fffaf0'); b(-3, -34, -2, -33, 'fffaf0'); b(2, -34, 3, -33, 'fffaf0')
-    if face == 's': b(1, -33, 4, -31, 'fffaf0')
-    m = c.M; o = np.zeros_like(m); o[1:] |= m[:-1]; o[:-1] |= m[1:]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]; c.put(o & ~m, '08060a'); return c
+        for d in ((1, -1) if not side else (-1,)): limb([(hxx-x+d*6, -38), (hxx-x+d*(9+fr), (-31, -36, -33)[fr])], '6a3a24', 2.2); limb([(hxx-x+d*(9+fr), (-31, -36, -33)[fr])]*2, 'd8c4a0', 1.8)
+    else:  # hair standing on end
+        big = p.get('uke')
+        for i in range(11): a = math.pi*(.96+1.08*i/10); n = (9 if big else 7)+(i*7+fr*3) % 4; limb([(hxx-x+math.cos(a)*4-side, -39+math.sin(a)*3), (hxx-x+math.cos(a)*n-side, -39+math.sin(a)*n)], (p['hair'], '8a5c36' if big else '4c3020')[i % 2], 1.9 if big else 1.4)
+    if face == 'f': b(-3, -34, 3, -30, '1a0408'); b(-3, -34, 3, -33, 'fffaf0'); b(-2, -31, 2, -30, 'c84858')
+    if side: b(1, -34, 5, -30, '1a0408'); b(1, -34, 5, -33, 'fffaf0')
+    if p.get('glass') and face != 'b':
+        for k in ((-4, 0) if face == 'f' else (1,)): b(k, -39, k+5-(face == 'f'), -34, '1c1410')
+    m = c.M; o = np.zeros_like(m); o[1:] |= m[:-1]; o[:-1] |= m[1:]; o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]; c.put(o & ~m, '08060a'); return c, hxx-x, bob
 for n, p in BP.items():
     for f in 'sfb':
-        for i in range(3): spr(f'{n}_{f}{i}', bandman(p, f, i), 30, 58)
-for f, xs in (('s', (2,)), ('f', (-3, 1))):  # eyes that shine in the dark
-    c = Cv(16, 8)
-    for k in xs: c.box(8+k, 2, 10+k, 5, 'fffbe0'); c.box(8+k, 3, 9+k, 4, 'd02030')
-    spr(f'bandeyes_{f}', c, 8, 39)
+        for i in range(3): spr(f'{n}_{f}{i}', bandman(p, f, i)[0], 46, 67)
+for f, xs in (('s', (2,)), ('f', (-4, 1))):  # wide eyes that shine in the dark, one bigger than the other
+    for i in range(3):
+        _, hd, bob = bandman(BP['jack'], f, i); c = Cv(24, 8)
+        for n, k in enumerate(xs): c.box(12+hd+k-(hd if hd > 8 else 0), 2-(n == 0), 15+hd+k-(hd if hd > 8 else 0), 5, 'fffbe0'); c.box(13+hd+k-(hd if hd > 8 else 0), 3, 14+hd+k-(hd if hd > 8 else 0), 4, 'd02030')
+        spr(f'bandeyes_{f}{i}', c, 12-(hd if hd > 8 else 0), 40+bob)
 def bandface(n, p, bg):
     c = Cv(320, 222, seed=9); T = c.tube; X = 160; r = np.hypot((c.x-X)/1.2, c.y-120); a = np.arctan2(c.y-120, c.x-X); c.put(c.y >= 0, '060408')
     c.put((np.sin(a*14) > 0) & (r > 40), rmp(ramp('0a0610', bg[0], bg[1]), np.clip(r/230+c.N2*.15-.1, 0, 1)))
@@ -316,6 +340,10 @@ def bandface(n, p, bg):
     for i in range(-7, 7):
         z = (c.x >= X+i*8.4) & (c.x < X+i*8.4+7.4); c.put(mo & z & (k < 17), 'fff8e4'); c.put(mo & z & (k >= 14) & (k < 17), 'd0c4a8')
         c.put(mo & z & (((c.x-X)/60)**2+((c.y-138)/45)**2 > 1), 'f0e6cc')
+    for d in (1, -1):  # both hands coming for you
+        P0 = (X+d*132, 168)
+        T([(X+d*176, 262, 30), (P0[0], P0[1]+14, 21)], ramp('0a0a10', p['coat'], p['lite'])); T([P0+(27,), (P0[0]-d*2, P0[1]-10, 24)], sk, amb=.2, tw=.2)
+        for fx, fy, r in ((-44, -26, 9), (-30, -62, 9), (-4, -74, 9.5), (20, -60, 8.5)): kx, ky = P0[0]+d*fx*.62, P0[1]+fy*.62; T([(P0[0]+d*fx*.3, P0[1]+fy*.3, r+2), (kx, ky, r+1), (P0[0]+d*(fx-7), P0[1]+fy, r-2.5)], sk, amb=.24, tw=.2); c.oval(P0[0]+d*(fx-7), P0[1]+fy-2, 3.6, 4.4, 'f4dcc4')
     Image.fromarray(np.clip(c.A, 0, 255).astype('uint8')).quantize(96, dither=0).save(f'{OUT}/face_{n}.png', optimize=True)
 for (n, p), bg in zip(BP.items(), (('5a1030', 'c02860'), ('102a6a', '2a64d0'), ('6a4a08', 'e0a820'))): bandface(n, p, bg)
 # ------------------------------------------------------------ the Spook

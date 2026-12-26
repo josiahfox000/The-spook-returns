@@ -317,8 +317,8 @@ export function step(s, dt) {
   for (const id of s.seats) {
     const p = s.p[id];
     if (p.on || !p.alive || s.clock - p.off <= C.dropGrace) continue;
-    if (id === s.mon) return finish(s, 'cancelled');
-    out(s, id);
+    if (id !== s.mon) out(s, id);
+    else if (!s.beat) return finish(s, 'cancelled'); // unless the round is already decided
   }
   if (s.ph === 'reveal') return void (s.pt >= C.reveal && phase(s, 'head'));
   for (const id of s.seats) walk(s, id, s.p[id], dt);
@@ -384,14 +384,23 @@ function walk(s, id, p, dt) {
 }
 /** One of the band walks the way its brain points. */
 function prowl(s, b, dt) {
-  const [ax, ay] = b.in || [0, 0],
-    v = C.playerSpeed * C.bandEdge;
+  const [ax, ay] = b.in || [0, 0];
   b.mv = 0;
   b.h = [...(b.h || []), [s.clock, b.room, b.x, b.y]].filter((h) => s.clock - h[0] <= C.catchLook + 0.05);
   if (s.ph !== 'hunt' || s.clock < b.stun || !(ax || ay)) return;
-  b.d = +Math.atan2(ay, ax).toFixed(2);
+  if (!(s.clock < b.fit)) {
+    let r = rnd(s);
+    const f = C.bandFits.find((f) => (r -= f[0]) < 0) || C.bandFits[0];
+    b.pace = f[1];
+    b.fit = s.clock + f[2] + rnd(s) * (f[3] - f[2]);
+    b.veer = (rnd(s) - 0.5) * 1.1; // and never in quite a straight line
+  }
+  if (!b.pace) return;
+  const v = C.playerSpeed * b.pace * dt,
+    a = Math.atan2(ay, ax) + b.veer * Math.sin(s.clock * 8);
+  b.d = +a.toFixed(2);
   b.mv = 1;
-  Object.assign(b, stride(b.room, b.x, b.y, ax * v * dt, ay * v * dt * C.depth));
+  Object.assign(b, stride(b.room, b.x, b.y, Math.cos(a) * v, Math.sin(a) * v * C.depth));
   door(s, b, ax, ay);
 }
 export function float(p, dx, dy) {
@@ -407,6 +416,8 @@ export function float(p, dx, dy) {
 function door(s, p, ax, ay) {
   const d = through(p.room, p.x, p.y, ax, ay);
   if (!d || (p.noBack && s.clock < p.noBack.until && p.noBack.side === d.side && p.noBack.room === p.room)) return;
+  // A CPU hunter with somebody in sight steps over a trapdoor, or standing by one would keep you safe.
+  if (d.side === 'trap' && (s.band.includes(p) || (p.cpu && p === s.p[s.mon])) && living(s).some((id) => s.p[id].room === p.room)) return;
   const a = arrive(d);
   Object.assign(p, { room: a.room, x: a.x, y: a.y, h: [], noBack: { room: a.room, side: a.back.side, until: s.clock + C.doorNoReturn } });
   if (s.clock >= p.safeOk) (p.safe = s.clock + C.doorSafe), (p.safeOk = p.safe + C.doorSafeAgain);
@@ -441,6 +452,14 @@ export function resume(json, id) {
   for (const i of s.seats) Object.assign(s.p[i], { h: [], in: null, on: i === id || !!s.p[i].cpu, off: s.clock });
   s.ref = id;
   delete s.leaving;
-  if (active(s) || s.ph === 'score') s.pause = C.resumePause;
+  s.evn += 99; // phones may have heard news this checkpoint missed, and they skip numbers they know
+  if (active(s) || s.ph === 'score') {
+    // the clock runs on during the pause, so being safe and being stunned must last longer
+    const more = C.resumePause - s.pause;
+    if (s.stun > s.clock) s.stun += more;
+    for (const b of s.band) if (b.stun > s.clock) b.stun += more;
+    for (const i of s.seats) if (s.p[i].safe > s.clock) (s.p[i].safe += more), (s.p[i].safeOk += more);
+    s.pause = C.resumePause;
+  }
   return s;
 }

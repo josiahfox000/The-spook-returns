@@ -12,8 +12,10 @@ export const C = {
   lampReach: 110,
   score: 15,
   lastBeat: 0.8, // the round stays open this long after the last catch or escape, so everybody sees it
-  bandEdge: 0.8, // AJR mode: there are three of them, so each is a bit slower than you
-  bandNeed: [0, 2, 3, 3, 4, 4, 5, 5, 6], // lanterns, by number of players
+  // AJR mode: they come in fits. Each bolts faster than you can run, staggers, or stops dead and twitches: [chance, speed, shortest, longest].
+  bandFits: [[0.45, 1.35, 0.35, 0.9], [0.15, 0.7, 0.3, 0.7], [0.4, 0, 0.6, 1.4]],
+  bandEdge: 0.62, // about how fast that makes them overall
+  bandNeed: [0, 2, 3, 3, 3, 4, 4, 5, 5], // lanterns, by number of players
   bandPause: 4, // seconds one of them celebrates a catch
   bandRounds: 3,
   bandEar: 1000, // how far away, in steps through the house, you start to hear the song

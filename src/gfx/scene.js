@@ -97,9 +97,11 @@ export function build(v, t) {
       flip = f === 's' && Math.cos(b.d) < 0,
       beat = Math.abs(Math.sin(t * 5.9 + b.k)), // bobbing along, even standing still
       y = b.y - (b.mv ? 0 : beat * 2),
+      // legs and arms flying; standing still, they stand there and convulse
+      fr = b.mv ? [1, 0, 2, 0][Math.floor(t * 13 + b.k) % 4] : Math.sin(t * 2.3 + b.k * 2.1) > 0.2 ? 1 + (Math.floor(t * 14 + b.k) % 2) : 0,
       L = BAND[b.k].light;
-    sp.push({ n: `${BAND[b.k].id}_${f}${walk(b)}`, x: b.x + (b.stun ? Math.sin(t * 30) : 0), y, g: b.y, flip });
-    if (f !== 'b') sp.push({ n: 'bandeyes_' + f, x: b.x, y: y - (b.mv && walk(b) ? 1 : 0), g: b.y + 0.1, glow: 1, flip });
+    sp.push({ n: `${BAND[b.k].id}_${f}${fr}`, x: b.x + (b.stun ? Math.sin(t * 30) : 0), y, g: b.y, flip });
+    if (f !== 'b') sp.push({ n: `bandeyes_${f}${fr}`, x: b.x, y, g: b.y + 0.1, glow: 1, flip });
     glows.push([b.x, b.y + 3, 30, 105, ...L, 0.75 + 0.55 * beat]);
   }
   for (const [x, y, d, age] of v.sniff || []) glows.push([x, y, 0, 15, 1, 0.25, 0.2, 1.6 * (1 - age / 18)]);

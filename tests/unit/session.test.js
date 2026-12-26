@@ -116,3 +116,25 @@ test('a player who becomes the TV gives up their seat', async () => {
   const { hub, P } = await table(4); P[3].close(); const tv = await phone(hub, 'd', P[0].code, { watch: true });
   await until(() => !P[0].room.p.d?.on, 'seat is empty'); await zz(600); assert.ok(!P[0].room.p.d?.on); assert.ok(!tv.ref);
 });
+test('reloading mid-round when your saved character was taken: no complaint', async () => {
+  const { hub, P } = await table(3), x = await phone(hub, 'x', P[0].code, { ch: P[0].room.p.a.ch }); await until(() => x.room.p.x, 'in');
+  P[0].send({ t: 'start' }); await until(() => x.v?.ph === 'reveal', 'started'); x.close();
+  const x2 = await phone(hub, 'x', P[0].code, { ch: P[0].room.p.a.ch }); await until(() => x2.v, 'back'); await zz(400); assert.deepEqual(x2.errs, []);
+});
+test('name taken in a game you have to take over: told why', async () => {
+  const hub = memoryHub(), a = await phone(hub, 'a', null, { name: 'Jo' }); a.sleep(true);
+  const b = await phone(hub, 'b', a.code, { name: 'Jo' }); await until(() => b.errs.includes('name-taken'), 'told');
+});
+test('a TV whose owner was playing is not dealt back in when the referee reloads', async () => {
+  const hub = memoryHub(), o = { times: { publish: 150, turn: 400 } }, a = await phone(hub, 'a', null, o), b = await phone(hub, 'b', a.code, o); await until(() => b.room.p.b, 'in');
+  a.send({ t: 'mode', mode: 'ajr' }); a.send({ t: 'start' }); await until(() => b.v, 'started'); b.close();
+  const tv = await phone(hub, 'b', a.code, { ...o, watch: true, quiet: 1 }); await until(() => tv.v, 'watching'); a.die();
+  const a2 = await phone(hub, 'a', a.code, o); let on = 0; for (let i = 0; i < 100; i++) { if (a2.game?.p.b.on) on++; await zz(50); } assert.ok(a2.ref); assert.equal(on, 0); assert.ok(tv.views);
+});
+test('leaving while still getting in: nobody is seated', async () => {
+  const hub = memoryHub(), a = await phone(hub, 'a'), b = createSession({ T: hub.phone('b'), name: 'Pb', times }), p = b.enter(a.code); b.close(); await p; await zz(400); assert.ok(!a.room.p.b);
+});
+test('a view left over from before you went away is not shown', async () => {
+  const { P } = await table(3); P[0].send({ t: 'start' }); await until(() => P[1].room.clock > 3, 'under way'); const seen = []; P[1].on('view', (v) => seen.push(v.c));
+  P[0].T.host(roomKey(P[0].code, 1)).send('b', JSON.stringify({ c: 0.5, ph: 'reveal' })); await until(() => seen.length > 3, 'views'); assert.ok(!seen.includes(0.5));
+});

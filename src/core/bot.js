@@ -1,7 +1,7 @@
 // The CPU players, also used for tuning and tests. They only know what a phone would be shown, plus what they remember.
 import { C } from './config.js';
 import { doorsOf, spots, DISGUISES, FRONT, atFront, route, sees } from './map.js';
-import { distance, exit, steer, warm } from './nav.js';
+import { clear, distance, exit, steer, warm } from './nav.js';
 import { viewFor, bandView } from './view.js';
 import { step, input, skipping, shines } from './sim.js';
 // How sharp a CPU Spook is: seconds to notice you in a new room, how often it follows you out, seconds to gloat after a catch, seconds to poke around an empty room, how often it goes to look at a freshly lit lantern, how often it heads for the open front door.
@@ -23,6 +23,7 @@ export function botInput(s, id, m, rnd = Math.random) {
 }
 /** AJR mode: point each of the band somewhere. `mem` holds one memory each. */
 export function bandThink(s, k, m, rnd = Math.random) {
+  if (!s.band[k].pace) m.mark = null; // stopping to twitch isn't being stuck
   const d = decide(bandView(s, k), m, s.round, rnd),
     l = d ? Math.hypot(...d) || 1 : 1;
   s.band[k].in = d ? [d[0] / l, d[1] / l] : null;
@@ -154,12 +155,14 @@ function hunt(v, m, r, x, y, now, open, rnd) {
   if (prey.length) {
     const t = best(prey, (w) => -distance(r, x, y, w[1], w[2]) + (w[0] === m.prey ? 40 : 0)),
       far = Math.hypot(t[1] - x, t[2] - y),
-      lead = t[4] ? Math.min(16, far * 0.25) : 0;
+      lead = t[4] ? Math.min(16, far * 0.25) : 0,
+      to = [t[1] + Math.cos(t[3]) * lead, t[2] + Math.sin(t[3]) * lead * C.depth]; // a little ahead of it
     m.prey = t[0];
     m.lost = [t[1], t[2], t[3]];
     m.door = null;
     if (now - m.since < m.slow) return null;
-    return steer(r, x, y, t[1] + Math.cos(t[3]) * lead, t[2] + Math.sin(t[3]) * lead * C.depth) || [t[1] - x, t[2] - y];
+    // Somebody pushing at the furniture isn't about to come out the other side.
+    return steer(r, x, y, ...(clear(r, t[1], t[2], ...to) ? to : [t[1], t[2]]));
   }
   if (m.lost) {
     // it was just here: follow it out of the nearest door
@@ -205,6 +208,7 @@ export function advance(s, brain, dt) {
   const one = (d) => {
     brain.n = (brain.n || 0) + 1;
     if (brain.n <= 9) warm(brain.n - 1);
+    if (s.pause > 0) return step(s, d); // nothing they press counts until the lights come back
     // each thinks 7 times a second, taking turns
     for (const [i, id] of s.seats.entries()) if (s.p[id].cpu && (brain.n + i) % 4 === 0) input(s, id, botInput(s, id, (brain[id] ??= {})));
     for (let k = 0; k < s.band.length; k++) if ((brain.n + k) % 4 === 0) bandThink(s, k, (brain['band' + k] ??= {}));

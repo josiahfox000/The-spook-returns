@@ -304,11 +304,43 @@ test('AJR mode: one person can play, nobody is the Spook, three rounds, and a ch
   const p = s.p.a, b = s.band[1]; for (const o of s.band) Object.assign(o, { room: 8, x: 240, y: 180, in: null });
   Object.assign(p, { room: 0, x: 100, y: 150, h: [], safe: 0 }); const far = loudness(s, p)[0];
   Object.assign(b, { room: 1, x: 240, y: 180 }); const next = loudness(s, p)[0]; Object.assign(b, { room: 0, x: 200, y: 150 }); const near = loudness(s, p)[0];
-  assert.ok(far < next && next < near && near > 0.7, [far, next, near].join()); assert.ok(far < 0.1);
+  assert.ok(far < next && next < near && near > 0.65, [far, next, near].join()); assert.ok(next < 0.08, 'only faint from the next room');
   const v = viewFor(s, 'a'); assert.equal(v.band.length, 1); assert.equal(v.band[0][0], 1); assert.ok(!JSON.stringify(tvFor(s)).includes('band'));
   const r = resume(checkpoint(s), 'a'); r.pause = 0; assert.equal(r.band.length, 3); assert.equal(r.band[1].room, 0); bandThink(r, 1, {}); step(r, 1 / 30);
   Object.assign(b, { x: 104, y: 150 }); run(s, 0.3); assert.ok(p.caught); const e = s.ev.find((e) => e.k === 'caught'); assert.equal(e.by, 1);
   assert.equal(s.ph, 'hunt', 'the scare gets its moment'); run(s, C.lastBeat); assert.equal(s.ph, 'score'); assert.equal(s.note, 'all');
   run(s, C.score + 0.2); assert.equal(s.round, 2); assert.ok(p.alive); join(s, 'c', { name: 'Cy' }); assert.equal(s.rounds, 3);
   s.order = []; for (const i of s.seats) s.p[i].alive = false; run(s, 0.2); run(s, C.reveal + C.headStart + C.score + 1); assert.equal(s.ph, 'over');
+});
+
+test('a handoff never reuses the number of news the phones already heard', () => {
+  const s = game(5), [a] = prey(s), json = G.checkpoint(s);
+  put(s, a, 0, 246, 170); run(s, 0.3); const heard = s.ev.find((e) => e.k === 'caught').n; // the referee dies before saving this
+  const r = G.resume(json, a); for (const i of r.seats) G.presence(r, i, true); run(r, C.resumePause + 0.1);
+  put(r, a, 0, 246, 170); run(r, 0.3); assert.ok(r.ev.find((e) => e.k === 'caught').n > heard, 'or the jump scare is skipped');
+});
+test('the pause after a handoff does not eat the safe second at a door or the wait after a catch', () => {
+  const s = game(5), [a, b] = prey(s), m = s.mon;
+  put(s, a, 0, 246, 170); run(s, 0.2); assert.ok(!s.p[a].alive);
+  put(s, b, 1, 38, 150); act(s, b, { x: -1 }); run(s, 0.2); act(s, b); assert.equal(s.p[b].room, 0); Object.assign(s.p[m], { x: s.p[b].x - 6, y: 150 });
+  const stun = s.stun - s.clock, safe = s.p[b].safe - s.clock, r = G.resume(G.checkpoint(s), a);
+  for (const i of r.seats) G.presence(r, i, true); run(r, C.resumePause); assert.ok(r.pause < 0.01);
+  assert.ok(Math.abs(r.stun - r.clock - stun) < 0.1); assert.ok(Math.abs(r.p[b].safe - r.clock - safe) < 0.1);
+  const t = G.resume(G.checkpoint(G.resume(G.checkpoint(s), a)), a); assert.ok(Math.abs(t.stun - t.clock - stun - C.resumePause) < 0.1, 'two handoffs in a row are one pause');
+});
+test('the pause after a handoff does not cut short a band member celebrating', () => {
+  const s = G.newGame('X', 'a', 5); for (const i of 'ab') G.join(s, i, { name: i }); G.setMode(s, 'a', 'ajr'); G.start(s, 'a'); run(s, C.reveal + C.headStart + 0.1);
+  s.band[1].stun = s.clock + 3; const r = G.resume(G.checkpoint(s), 'a'); assert.ok(Math.abs(r.band[1].stun - r.clock - 3 - C.resumePause) < 0.1); assert.equal(r.band[0].stun, 0);
+});
+test('a Spook who is long gone cannot cancel a round that was just won', () => {
+  const s = game(3), [a, b] = prey(s), m = s.mon; s.open = 1; s.p[b].alive = false;
+  G.presence(s, m, false); run(s, C.dropGrace - 0.4);
+  put(s, a, FRONT.room, FRONT.x, FRONT.y + 3); act(s, a, { y: -1 }); run(s, 0.1); assert.equal(s.p[a].esc, 1); const pts = s.p[a].score;
+  run(s, 1); assert.equal(s.ph, 'score'); assert.equal(s.note, 'escaped'); assert.equal(s.p[a].score, pts);
+});
+test('no disguise can block the front door', () => {
+  const s = game(4), m = s.mon, a = prey(s)[0]; s.open = 1;
+  put(s, m, 4, 320, 106); act(s, m, { b: 1, k: DISGUISES.indexOf('armchair') });
+  for (let x = 298; x <= 342 && !s.p[a].esc; x += 2) put(s, a, 4, x, 125), act(s, a, { y: -1 }), run(s, 0.8);
+  assert.ok(s.p[a].esc, JSON.stringify(s.fake));
 });

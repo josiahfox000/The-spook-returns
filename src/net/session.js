@@ -106,16 +106,18 @@ export function createSession({ T, name, ch, watch = false, times = {} }) {
     link.onInput((id, str) => {
       if (!game) return;
       heard[id] = now();
-      if (game.p[id]) G.input(game, id, str);
+      if (str.startsWith('tv')) tvs.add(id);
+      else if (game.p[id]) G.input(game, id, str);
     });
     link.onPresence((id, on) => (on ? (heard[id] = now()) : link.direct?.(id) || delete heard[id]));
-    G.join(game, me, { name, ch });
+    const no = G.join(game, me, { name, ch });
     watchNext();
     lastTick = now();
     beat = 0;
     moving = false;
     status('ok');
     publish();
+    if (no && !game.p[me]) cb.error(no); // last, because it may close us
   }
   function tick() {
     if (closed || !game || asleep) return;
@@ -163,9 +165,11 @@ export function createSession({ T, name, ch, watch = false, times = {} }) {
     });
     link.onSnap((j) => {
       if (L !== link) return;
-      heardRef = now();
       try {
-        cb.view(JSON.parse(j));
+        const v = JSON.parse(j);
+        if (last?.n === n && v.c < last.clock - 1.5) return; // left over in Firebase from before we went away
+        heardRef = now();
+        cb.view(v);
       } catch {
         /* a torn message; the next one is 60 ms away */
       }
@@ -235,7 +239,7 @@ export function createSession({ T, name, ch, watch = false, times = {} }) {
   function watchdog() {
     if (closed || game || !link || asleep) return;
     const t = now();
-    if (t - spoke > 1500) (spoke = t), link.input(`hi ${Date.now()}|`); // on screens with no controls, silence would look like leaving
+    if (t - spoke > 700) (spoke = t), link.input(`${watch ? 'tv' : 'hi'} ${Date.now()}|`); // on screens with no controls, silence would look like leaving, and like a dead direct link after 1.2 s
     if (t - lastWatch > X.gap || !T.online()) heardRef = Math.max(heardRef, t - X.silent / 2); // this phone was asleep or offline: that silence proves nothing
     lastWatch = t;
     if (!T.online() && t - heardRef > X.silent / 3) status('offline');
@@ -272,6 +276,7 @@ export function createSession({ T, name, ch, watch = false, times = {} }) {
       for (let i = 0; i < 20; i++) {
         code = randomCode();
         if ((await T.hostOf(roomKey(code, 1))) || !(await T.claim(roomKey(code, 1)))) continue;
+        if (closed) return;
         openAsRef(1, G.newGame(code, me, (Math.random() * 2 ** 32) >>> 0));
         return code;
       }
@@ -283,7 +288,10 @@ export function createSession({ T, name, ch, watch = false, times = {} }) {
       if (!num) throw new Error('nogame');
       const s = parse(await newest(T, c, num));
       if (s) (last = s), (errN = s.errs?.[me]?.n || 0); // old complaints are not about this visit
-      if (s && (await T.hostOf(roomKey(c, num))) === me) {
+      if (s?.p[me]) ch = s.p[me].ch; // we're already dressed
+      const host = s && (await T.hostOf(roomKey(c, num)));
+      if (closed) return;
+      if (host === me) {
         if (watch) throw new Error('wasplaying');
         return openAsRef(num, G.resume(JSON.stringify(s), me)); // the referee reloaded the page
       }

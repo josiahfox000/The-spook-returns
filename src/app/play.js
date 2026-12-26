@@ -318,11 +318,11 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
   let stompAt = 0;
   // The Ballroom gramophone: loud beside it, muffled through the walls, gone three rooms away.
   function music() {
+    if (performance.now() - scareT < 1500) return;
     if (v.th) {
-      // AJR mode: the closer they are, the louder and clearer it gets
-      if (performance.now() - scareT < 1500) return;
+      // AJR mode: a muffled thump through the walls, then clear and louder the closer they are in here
       const [k, pan] = v.th;
-      return gramophone(v.c, k * (v.role === 'live' ? 1 : 0.45), 350 + 15000 * k * k, pan, 'ajr');
+      return gramophone(v.c, k * (v.role === 'live' ? 1 : 0.45), k < 0.2 ? 320 : 3000 + 14000 * (k - 0.35), pan, 'ajr');
     }
     const far = Math.abs((me.room % 3) - (G_ROOM % 3)) + Math.abs(((me.room / 3) | 0) - ((G_ROOM / 3) | 0)),
       d = Math.hypot(me.x - G_AT.x, (me.y - G_AT.y) * 1.4);
@@ -352,7 +352,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     // reveal card
     const card = v.ph === 'reveal';
     set($('#card'), 'hidden', !card);
-    if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? (v.band ? 'ESCAPE THE BAND' : 'ESCAPE') : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before they light the lanterns and get out. Hide as furniture when they get careful.' : live ? `${v.band ? 'Jack, Adam and Ryan are coming for you. The louder the song, the closer they are. ' : ''}Find lanterns and hold your light on them. Light ${v.lan[1]} to unlock the front door, then run.` : 'You came in late. Haunt this round, play the next one.');
+    if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? (v.band ? 'ESCAPE THE BAND' : 'ESCAPE') : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before they light the lanterns and get out. Hide as furniture when they get careful.' : live ? `${v.band ? 'Jack, Adam and Ryan are coming for you. If you hear their song clearly, one is in the room. ' : ''}Find lanterns and hold your light on them. Light ${v.lan[1]} to unlock the front door, then run.` : 'You came in late. Haunt this round, play the next one.');
     set($('#sleep'), 'hidden', !(mon && v.ph === 'head'));
     if (mon && v.ph === 'head') set($('#sleepn'), 'text', String(left));
     set($('#wait'), 'hidden', v.pause === undefined && !v.skip && t - lastAt < 2500);
@@ -426,7 +426,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       crossed.at = -1e9;
       buf = [];
       hist = [];
-      $('#cap').className = '';
+      $('#cap').className = $('#where').className = '';
       $('#scare').className = 'off';
     },
   };

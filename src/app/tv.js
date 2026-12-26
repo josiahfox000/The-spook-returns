@@ -131,10 +131,15 @@ export async function createTv() {
         g.textAlign = 'left';
         word(R.name, 10, 24, 24, '#a99c8c');
         g.textAlign = 'center';
+        const put = [{ x: 0, y: 24, half: 140 }]; // the room's name, then everybody's, each in the nearest free line
         for (const q of who) if (q.r === r) {
           const n = q.p.name,
-            half = (g.font = '26px Pix, monospace') && g.measureText(n).width / 2 + 6;
-          word(n, Math.max(half, Math.min(W - half, q.x)), Math.max(24, q.y - 46), 26, '#efe6d2');
+            half = (g.font = '26px Pix, monospace') && g.measureText(n).width / 2 + 6,
+            x = Math.max(half, Math.min(W - half, q.x)),
+            y0 = Math.max(24, q.y - 46),
+            y = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6].map((k) => y0 + k * 21).find((y) => y >= 24 && y < H && !put.some((o) => Math.abs(o.x - x) < o.half + half && Math.abs(o.y - y) < 20)) ?? y0;
+          put.push({ x, y, half });
+          word(n, x, y, 26, '#efe6d2');
         }
       });
     });
@@ -185,6 +190,7 @@ export async function createTv() {
       if (yes === on) return;
       on = yes;
       cancelAnimationFrame(raf);
+      $('#tvcap').className = ''; // or the last round's news would play again
       if (yes) (raf = requestAnimationFrame(frame)), hud();
       else gramStop();
     },

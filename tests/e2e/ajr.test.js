@@ -24,7 +24,7 @@ test('AJR mode, solo, with a TV on', { timeout: 80000 }, async () => {
     await put(240, 8); const far = await vol(); await put(240, 1); const next = await vol(); await put(190, 0); const near = await vol();
     console.log('volume across the house', far.vol.toFixed(2), 'next door', next.vol.toFixed(2), 'right there', near.vol.toFixed(2));
     assert.equal(near.song, 'ajr'); assert.ok(near.real && near.seconds > 15, 'the song itself, not a live take or a different band');
-    assert.ok(far.vol < next.vol && next.vol < near.vol && near.vol > 0.6);
+    assert.ok(far.vol < next.vol && next.vol < near.vol && near.vol > 0.6 && next.vol < 0.08);
     await p.evaluate(() => { const g = __spook.S.game; Object.assign(g.band[1], { room: 0, x: 260, y: 170 }); Object.assign(g.band[2], { room: 0, x: 300, y: 200 }); }); await p.waitForTimeout(600);
     await p.screenshot({ path: SHOT + 'ajr-chase.png' });
     assert.ok(!(await t.evaluate(() => JSON.stringify(__spook.V.debug.v))).includes('band')); assert.ok(!(await t.evaluate(() => __spook.gram.playing)));
