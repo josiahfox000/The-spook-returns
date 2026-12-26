@@ -11,6 +11,8 @@ Items marked **(my call)** were not discussed. They are proposals, open to chang
 > - Lanterns needed: 4 with 3 players, 5 with 4, 6 with 5 or 6, 7 with 7 or 8 (my call).
 > - Points: 50 per lantern you helped light, 100 for escaping, 100 per catch (my call). People who escape float around like ghosts until the round ends (my call).
 
+> **Added at Josiah's request: a TV or computer can watch.** It joins with the code, takes no seat and never referees. It shows all nine rooms, every living player, their flashlights and lit lanterns. It is never sent the Spook. Left out so it can't give the Spook or the lanterns away (my call): ghosts, a disguise popping, and unlit lanterns. Known hole: whoever is the Spook can look at the TV too.
+
 ## Why, and what good looks like
 
 Josiah runs family and friend game nights and has already made Bible Bash, Deep Spot, Needle Drop and Letter Drop. Those need a TV. This one needs only phones.

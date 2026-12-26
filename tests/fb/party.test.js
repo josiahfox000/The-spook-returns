@@ -14,6 +14,7 @@ test('four separate phones over Firebase: direct links, one without, and a hando
     const rest = await Promise.all([['b'], ['c', noRtc], ['d']].map(async ([n, init]) => { const p = await L.phone(n, `${Q}&r=${code}`, { own: true, init }); await enter(p, 'Pal ' + n, code); return p; }));
     const [b, c, d] = rest, P = [a, ...rest];
     await a.waitForFunction(() => __spook.room.seats.length === 4);
+    const tv = await L.phone('tv', `${Q}&tv=${code}`, { own: true, w: 1280, h: 720 });
     await c.click('#chars button:not(:disabled) >> nth=-1');
     await a.click('#start');
     for (const p of P) await p.waitForFunction(() => __spook.ph === 'hunt', null, { timeout: 15000 });
@@ -21,6 +22,7 @@ test('four separate phones over Firebase: direct links, one without, and a hando
     const t0 = await Promise.all([b, c, d].map(views));
     await a.waitForTimeout(1500);
     const t1 = await Promise.all([b, c, d].map(views));
+    assert.equal(await tv.evaluate(() => __spook.V.debug.v.w.length), 3, 'the TV sees everybody but the Spook'); assert.equal(await a.evaluate(() => __spook.room.seats.length), 4);
     t1.forEach((t, i) => assert.ok(t - t0[i] > 1, 'views keep flowing to ' + 'bcd'[i]));
     assert.deepEqual(await Promise.all([b, c, d].map((p) => p.evaluate(() => __spook.S.direct))), [true, false, true], 'who has a direct link');
     // the phone with no direct link can still walk
@@ -36,6 +38,7 @@ test('four separate phones over Firebase: direct links, one without, and a hando
     const before = await state(b);
     await a.context().close();
     for (const p of rest) await p.waitForFunction(() => __spook.S.n === 2 && __spook.P.debug.v.c > 0 && !__spook.P.debug.v.pause, null, { timeout: 20000 });
+    const k = await tv.waitForFunction(() => __spook.S.n === 2 && __spook.V.debug.v.c, null, { timeout: 15000 }).then((h) => h.jsonValue()); await tv.waitForFunction((k) => __spook.V.debug.v.c > k + 0.5, k, { timeout: 10000 });
     const now = await Promise.all(rest.map(state));
     assert.equal(now.filter((s) => s.ref).length, 1);
     assert.equal(now[0].mon, before.mon);

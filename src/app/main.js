@@ -5,6 +5,7 @@ import { cleanName } from '../core/sim.js';
 import { openTransport } from '../net/index.js';
 import { createSession, lookup } from '../net/session.js';
 import { createPlay } from './play.js';
+import { createTv } from './tv.js';
 import { unlock, play, mute, setWind, silence, gramState } from './audio.js';
 import atlas from '../gfx/atlas.json';
 const $ = (s) => document.querySelector(s),
@@ -36,6 +37,7 @@ const WHY = {
   owner: 'Only the person who made the game can start it.',
   name: 'Type your name first.',
   offline: "You're not online. Check your Wi-Fi or signal.",
+  wasplaying: 'This screen was just playing in that game. Give it 10 seconds and try again.',
   webgl: "This phone's browser can't draw the game. Update it, or try another phone.",
 };
 // Short rounds for testing: ?net=local&hunt=20
@@ -43,6 +45,7 @@ if (q.get('net') === 'local' || q.has('emu')) for (const k of ['hunt', 'score', 
 let T = null,
   S = null,
   P = null,
+  V = null, // the map, when this screen is a TV
   room = null,
   ph = '',
   round = 0,
@@ -113,12 +116,61 @@ async function begin(code) {
     document.body.classList.remove('busy');
   }
 }
+/** Be the TV: watch a game without playing in it. */
+async function tv(code) {
+  if (busy) return;
+  unlock();
+  if (code.length !== 4) return $('#code').focus(), toast('Type the 4-letter code from your phones.');
+  busy = true;
+  document.body.classList.add('busy');
+  try {
+    V ||= await createTv();
+    T ||= await openTransport();
+    const no = await lookup(T, code);
+    if (no) return oops(no);
+    S?.close();
+    V.reset();
+    ph = '';
+    round = 0;
+    S = createSession({ T, watch: true });
+    hook(S);
+    await S.enter(code);
+    document.body.classList.add('tv');
+    const u = new URL(location.href);
+    u.searchParams.delete('r');
+    u.searchParams.set('tv', code);
+    history.replaceState(null, '', u.href);
+    if (S.room) onRoom(S.room);
+    oneTab();
+    awake();
+  } catch (e) {
+    document.body.classList.remove('tv');
+    S?.close();
+    S = null;
+    oops(e);
+  } finally {
+    busy = false;
+    document.body.classList.remove('busy');
+  }
+}
+const asTv = (yes) => {
+  document.body.classList.toggle('astv', yes);
+  $('#tvgo').textContent = yes ? 'Back to playing' : 'Show it on a TV or computer';
+  $('#join').textContent = yes ? 'Show the game' : 'Join';
+};
+$('#tvgo').onclick = () => (asTv(!document.body.classList.contains('astv')), $('#code').focus());
+const go = () => {
+  if (!document.body.classList.contains('astv')) return begin($('#code').value);
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  tv($('#code').value);
+};
 $('#new').onclick = () => begin(null);
-$('#join').onclick = () => begin($('#code').value);
-$('#code').addEventListener('keydown', (e) => e.key === 'Enter' && begin($('#code').value));
+$('#join').onclick = go;
+$('#code').addEventListener('keydown', (e) => e.key === 'Enter' && go());
 $('#name').addEventListener('keydown', (e) => e.key === 'Enter' && ($('#code').value ? begin($('#code').value) : $('#name').blur()));
 const link = () => {
   const u = new URL(location.href);
+  u.searchParams.delete('tv');
   u.searchParams.set('r', S.code);
   return u.href;
 };
@@ -127,9 +179,13 @@ function leave() {
   S = room = null;
   ph = '';
   P?.show(false);
+  V?.show(false);
+  document.body.classList.remove('tv', 'playing');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setWind(0);
   const u = new URL(location.href);
   u.searchParams.delete('r');
+  u.searchParams.delete('tv');
   history.replaceState(null, '', u.href);
   $('#code').value = '';
   document.body.classList.remove('invited');
@@ -149,6 +205,7 @@ function hook(s) {
   s.on('view', (v) => {
     if (s !== S || !v) return;
     seen = { n: s.n, c: v.c };
+    if (s.watch) return void (v.ph !== ph && room && tvTurn(v.ph), V.onView(v));
     if (v.ph !== ph) turn(v.ph);
     P.onView(v);
   });
@@ -161,6 +218,14 @@ function hook(s) {
 }
 function onRoom(r) {
   room = r;
+  if (S.watch) {
+    V.setRoom(r);
+    if (r.round !== round) (round = r.round), V.newRound();
+    if (r.ph !== ph && !(V.debug.v && performance.now() - V.debug.seen < 1500 && r.clock < V.debug.v.c)) tvTurn(r.ph);
+    tvWho();
+    if (ph === 'score' || ph === 'over') scores();
+    return;
+  }
   P.setRoom(r, S.me);
   if (!r.p[S.me]) return; // still being let in
   if (r.round !== round) (round = r.round), P.newRound();
@@ -193,6 +258,31 @@ function show(p, from) {
     scores();
     screen_('score');
   }
+}
+// ---- the TV
+function tvTurn(p) {
+  const from = ph,
+    game = p === 'reveal' || p === 'head' || p === 'hunt';
+  ph = p;
+  V.show(game);
+  document.body.classList.toggle('playing', game);
+  if (p === 'reveal') play('reveal', 0.9);
+  if (p === 'hunt' && from === 'head') play('bell', 0.9);
+  if (from === 'hunt') play(room.note === 'all' ? 'bell' : 'sunrise', 0.8);
+  if (p === 'score' || p === 'over') scores(), screen_('score');
+  else screen_('tv');
+  $('#tvlobby').hidden = game;
+  $('#tvgame').hidden = !game;
+  tvWho();
+}
+let tvQr = '';
+function tvWho() {
+  if (tvQr !== S.code) (tvQr = S.code), QR.toCanvas($('#tvqr'), link(), { margin: 1, width: 320, color: { dark: '#0a070c', light: '#efe6d2' } }).catch(() => {});
+  $('#tvcode').textContent = S.code;
+  const lobby = ph === 'lobby',
+    html = room.seats.map((i) => ({ i, ...room.p[i] })).map((p) => `<li class="${p.on ? '' : 'off'}">${pic(p.ch + '_f0', 1)}<b>${esc(p.name)}</b></li>`).join('');
+  if (lobby && $('#tvpeople').innerHTML !== html) $('#tvpeople').innerHTML = html;
+  $('#tvhint').textContent = room.seats.length < C.minPlayers ? 'Scan to join on your phone.' : 'Scan to join, or start the night from the host\'s phone.';
 }
 let qrFor = '';
 function lobby() {
@@ -300,4 +390,9 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => ph && e.preventDefault());
 document.addEventListener('touchmove', (e) => document.body.classList.contains('playing') && e.preventDefault(), { passive: false });
 screen_('home');
-Object.defineProperty(window, '__spook', { get: () => ({ S, P, room, ph, T, gram: gramState() }) });
+if (q.get('tv')) {
+  $('#code').value = q.get('tv').toUpperCase().slice(0, 4);
+  asTv(true);
+  tv($('#code').value);
+}
+Object.defineProperty(window, '__spook', { get: () => ({ S, P, V, room, ph, T, gram: gramState() }) });

@@ -26,7 +26,7 @@
       <div class="joinrow"><input id="code" aria-label="Game code" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button id="join" type="button" class="big">Join</button></div>
     </div>
   </form>
-  <button class="how quiet">How to play and settings</button>
+  <div class="more"><button id="tvgo" class="quiet">Show it on a TV or computer</button><button class="how quiet">How to play and settings</button></div>
 </main>
 <main id="lobby" class="screen" hidden>
   <header><button class="leave quiet">Leave</button><button class="how quiet">How to play</button></header>
@@ -38,6 +38,10 @@
 <main id="score" class="screen" hidden>
   <h1 id="shead"></h1><p id="ssub"></p><ol id="list"></ol><p id="snext"></p>
   <div id="sbtns"><button id="again" class="big">Play again</button><button class="leave quiet">Leave</button></div>
+</main>
+<main id="tv" class="screen" hidden>
+  <div id="tvlobby"><section><canvas id="tvqr" width="320" height="320"></canvas><div><h1>The Spook Returns</h1><p id="tvhint"></p><strong id="tvcode"></strong></div></section><ul id="tvpeople"></ul><button class="leave quiet">Stop showing</button></div>
+  <div id="tvgame" hidden><header><b id="tvbig"></b><span id="tvwhat"></span><span id="tvalive"></span></header><div id="tvmap"><canvas id="map"></canvas><p id="tvcap" role="status"></p></div></div>
 </main>
 <div id="stage" hidden>
   <canvas id="view"></canvas>
@@ -67,6 +71,8 @@
   <p>Caught? Float through the walls, flicker the lights, and knock on things.</p>
   <h3>CPUs</h3>
   <p>Short on people? The host can add computer players in the lobby. They take their turn as the Spook too.</p>
+  <h3>On a TV</h3>
+  <p>Open this page on a TV or computer, pick Show it on a TV, and type your code. It shows the whole mansion and everybody in it, but never the Spook.</p>
   <h3>Points</h3>
   <p>50 for each lantern you help light, 100 for getting out, 100 for each catch.</p>
   <h3>Settings</h3>

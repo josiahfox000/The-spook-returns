@@ -8,6 +8,8 @@ A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on thei
 3. Short on people? Tap **Add a CPU**. One person and two CPUs is enough.
 4. Once at least 3 players are in, tap **Start the night** and turn your phones sideways.
 
+Got a TV or computer in the room? Open the page there, pick "Show it on a TV or computer" and type the code to watch the whole mansion, minus the Spook.
+
 Everybody is the Spook once. Survivors get 50 points for each lantern they help light and 100 for escaping. The Spook gets 100 per catch. If the host's phone locks or leaves, another phone takes over.
 
 ## Developer notes

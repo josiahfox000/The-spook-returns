@@ -4,7 +4,7 @@ import { C } from '../../src/core/config.js';
 import { doorsOf, DISGUISES, spots, ROOMS, FRONT } from '../../src/core/map.js';
 import * as G from '../../src/core/sim.js';
 import { advance } from '../../src/core/bot.js';
-import { viewFor } from '../../src/core/view.js';
+import { viewFor, tvFor } from '../../src/core/view.js';
 const N = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 let q = 1;
 const act = (s, id, o = {}) => {
@@ -280,4 +280,15 @@ test('a new referee keeps the CPUs playing', () => {
   const b = {}; for (let i = 0; i < 300; i++) advance(s, b, 1 / 30);
   const r = G.resume(G.checkpoint(s), 'b'); assert.ok(r.p.cpu1.on && r.p.cpu2.on && !r.p.a.on);
   const at = r.p.cpu1.x + r.p.cpu2.x + r.p.cpu1.y; const b2 = {}; for (let i = 0; i < 300; i++) advance(r, b2, 1 / 30); assert.notEqual(r.p.cpu1.x + r.p.cpu2.x + r.p.cpu1.y, at);
+});
+
+test('the TV shows every living player and nothing that places the Spook', () => {
+  const s = game(5), [a, b, g] = prey(s); s.p[g].alive = false;
+  put(s, s.mon, 2, 123.4, 187.6); put(s, a, 2, 300, 180); put(s, g, 2, 125, 185); s.lamps[0].p = 0.5;
+  act(s, s.mon, { b: 1, k: 1 }); assert.ok(s.fake); act(s, s.mon, { b: 1 }); run(s, 0.5); assert.ok(s.ev.some((e) => e.k === 'boo'));
+  const v = tvFor(s), seats = v.w.map((w) => w[0]);
+  assert.equal(v.w.length, 3); assert.ok(!seats.includes(s.seats.indexOf(s.mon)) && !seats.includes(s.seats.indexOf(g)));
+  assert.deepEqual(v.w.find((w) => w[0] === s.seats.indexOf(a)).slice(1, 4), [2, 300, 180]);
+  assert.deepEqual(Object.keys(v).sort(), ['c', 'ev', 'lan', 'left', 'lt', 'ph', 'pt', 'w']); assert.deepEqual(v.lt, []); assert.ok(!v.ev.some((e) => e.k === 'boo'));
+  s.lamps[0].p = 1; assert.equal(tvFor(s).lt.length, 1);
 });

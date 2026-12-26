@@ -51,3 +51,21 @@ export function viewFor(s, id) {
   }
   return v;
 }
+
+const PUBLIC = ['caught', 'knock', 'lamp', 'open', 'escaped'];
+/** What a TV in the room may show. Never anything that places the Spook: no Spook, no disguise, and no ghosts, who like to hang around it. Unlit lanterns stay secret too. */
+export function tvFor(s) {
+  const v = { c: +s.clock.toFixed(3), ph: s.ph, pt: R(s.pt), left: living(s).length };
+  if (s.pause > 0) v.pause = R(s.pause);
+  v.ev = s.ev.filter((e) => PUBLIC.includes(e.k)).map(({ at, to, ...e }) => e);
+  if (s.ph !== 'head' && s.ph !== 'hunt' && s.ph !== 'reveal') return v;
+  // seat, room, x, y, facing, walking, light on
+  v.w = living(s).map((i) => {
+    const p = s.p[i];
+    return [s.seats.indexOf(i), p.room, R(p.x), R(p.y), p.d, p.mv, p.lit ? 1 : 0];
+  });
+  v.lt = s.lamps.filter((l) => l.p >= 1).map((l) => [l.room, l.x, l.y]);
+  v.lan = [lampsLit(s), s.need];
+  if (s.open) v.open = 1;
+  return v;
+}

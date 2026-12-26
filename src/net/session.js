@@ -2,7 +2,7 @@
 // The room for a code is SP-CODE-1, then -2, -3... The highest number that exists is the live one, so a handoff is just opening the next room.
 import * as G from '../core/sim.js';
 import { advance } from '../core/bot.js';
-import { viewFor } from '../core/view.js';
+import { viewFor, tvFor } from '../core/view.js';
 export const roomKey = (code, n) => `SP-${code}-${n}`;
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
 export const randomCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
@@ -32,7 +32,7 @@ export async function lookup(T, code, times = TIMES) {
   if (!s || T.now() - s.at > times.stale) return 'ended';
   return null;
 }
-export function createSession({ T, name, ch, times = {} }) {
+export function createSession({ T, name, ch, watch = false, times = {} }) {
   const X = { ...TIMES, ...times },
     me = T.uid;
   let code,
@@ -54,6 +54,8 @@ export function createSession({ T, name, ch, times = {} }) {
     errN = 0,
     spoke = 0,
     brain = {};
+  const tvs = new Set(), // screens that only watch
+    hello = () => link.msg(watch ? { t: 'watch' } : { t: 'join', name, ch });
   const heard = {},
     errs = {},
     cb = { room() {}, view() {}, status() {}, error() {} };
@@ -76,7 +78,8 @@ export function createSession({ T, name, ch, times = {} }) {
   function order(id, m) {
     if (!game || !m) return;
     heard[id] = now();
-    if (m.t === 'join') fail(id, G.join(game, id, m));
+    if (m.t === 'watch') return void tvs.add(id);
+    if (m.t === 'join') tvs.delete(id), fail(id, G.join(game, id, m));
     else if (m.t === 'ch') fail(id, G.choose(game, id, m.ch));
     else if (m.t === 'start') fail(id, G.start(game, id));
     else if (m.t === 'cpu') fail(id, G.addCpu(game, id));
@@ -97,6 +100,7 @@ export function createSession({ T, name, ch, times = {} }) {
     brain = {};
     link = T.host(roomKey(code, n));
     for (const id in heard) delete heard[id];
+    tvs.clear();
     link.onMsg((id, m) => order(id, m));
     link.onInput((id, str) => {
       if (!game) return;
@@ -119,18 +123,23 @@ export function createSession({ T, name, ch, times = {} }) {
     lastTick = t;
     for (const id of game.seats) {
       if (game.p[id].cpu) continue;
-      const on = id === me || t - (heard[id] ?? -1e9) < X.away;
+      const on = id === me || !tvs.has(id) && t - (heard[id] ?? -1e9) < X.away;
       if (on !== game.p[id].on) G.presence(game, id, on), (dirty = true);
     }
     const ph = game.ph;
     advance(game, brain, dt);
     if (game.ph !== ph) dirty = true;
-    if (beat++ % 2 === 0)
+    if (beat++ % 2 === 0) {
+      for (const id of tvs) {
+        if (t - (heard[id] ?? -1e9) > X.away) tvs.delete(id);
+        else link.send(id, JSON.stringify(tvFor(game)), ph !== 'lobby' && ph !== 'over');
+      }
       for (const id of game.seats) {
         const v = viewFor(game, id);
         if (id === me) cb.view(v);
         else if (game.p[id].on && !game.p[id].cpu) link.send(id, JSON.stringify(v), ph !== 'lobby' && ph !== 'over');
       }
+    }
     if (t - lastPub > X.publish || (dirty && t - lastPub > 150)) publish();
   }
   // ---- being everybody else
@@ -160,7 +169,7 @@ export function createSession({ T, name, ch, times = {} }) {
         /* a torn message; the next one is 60 ms away */
       }
     });
-    link.msg({ t: 'join', name, ch });
+    hello();
     sentJoin = now();
     watchNext();
   }
@@ -187,6 +196,7 @@ export function createSession({ T, name, ch, times = {} }) {
   }
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function takeOver() {
+    if (watch) return void status('moving'); // a TV never referees; it waits for a phone to
     if (moving || game || closed || asleep) return;
     moving = true;
     status('moving');
@@ -229,11 +239,12 @@ export function createSession({ T, name, ch, times = {} }) {
     lastWatch = t;
     if (!T.online() && t - heardRef > X.silent / 3) status('offline');
     else if (t - heardRef > X.silent) takeOver();
-    else if (last && !moving && (!last.p[me] || !last.p[me].on) && t - sentJoin > 2000) (sentJoin = t), link.msg({ t: 'join', name, ch });
+    else if (last && !moving && (watch || !last.p[me] || !last.p[me].on) && t - sentJoin > (watch ? 4000 : 2000)) (sentJoin = t), hello();
   }
   const timers = [setInterval(tick, X.tick), setInterval(watchdog, 250)];
   return {
     me,
+    watch,
     get code() {
       return code;
     },
@@ -271,7 +282,10 @@ export function createSession({ T, name, ch, times = {} }) {
       if (!num) throw new Error('nogame');
       const s = parse(await newest(T, c, num));
       if (s) (last = s), (errN = s.errs?.[me]?.n || 0); // old complaints are not about this visit
-      if (s && (await T.hostOf(roomKey(c, num))) === me) return openAsRef(num, G.resume(JSON.stringify(s), me)); // the referee reloaded the page
+      if (s && (await T.hostOf(roomKey(c, num))) === me) {
+        if (watch) throw new Error('wasplaying');
+        return openAsRef(num, G.resume(JSON.stringify(s), me)); // the referee reloaded the page
+      }
       openAsPeer(num);
     },
     send(m) {

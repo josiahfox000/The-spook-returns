@@ -9,7 +9,7 @@ const until = async (f, what, ms = 6000) => { for (let t = 0; t < ms; t += 20) {
 const all = [];
 after(() => all.forEach((x) => x.close()));
 async function phone(hub, id, code, o = {}) {
-  const T = hub.phone(id), S = createSession({ T, name: o.name || 'P' + id, ch: o.ch, times: o.times || times });
+  const T = hub.phone(id), S = createSession({ T, name: o.name || 'P' + id, ch: o.ch, watch: o.watch, times: o.times || times });
   Object.assign(S, { T, views: 0, errs: [], state: '' });
   S.on('view', (v) => { S.views++; S.v = v; }); S.on('error', (e) => S.errs.push(e)); S.on('status', (t) => (S.state = t));
   let seq = 1; S.beat = !o.quiet && setInterval(() => S.input(`${seq++}|0|0|0|0|0`), 60);
@@ -103,4 +103,16 @@ test('CPUs are never asked to referee', async () => {
   const hub = memoryHub(), a = await phone(hub, 'a'); a.send({ t: 'cpu' }); a.send({ t: 'cpu' }); const b = await phone(hub, 'b', a.code);
   await until(() => a.room.p.b?.on, 'in'); a.send({ t: 'start' }); await until(() => b.v?.ph === 'reveal', 'started'); const t = Date.now(); a.die();
   await until(() => b.ref, 'b takes it', 3000); assert.ok(Date.now() - t < 1500, 'no waiting on CPUs'); assert.ok(b.room.p.cpu1.on);
+});
+test('a TV watches without a seat, never referees, and follows a handoff', async () => {
+  const { hub, P } = await table(3), tv = await phone(hub, 'tv', P[0].code, { watch: true });
+  P[0].send({ t: 'start' }); await until(() => tv.v?.w?.length === 2, 'sees the two who are not the Spook');
+  assert.equal(tv.v.me, undefined); assert.equal(P[0].room.seats.length, 3);
+  P[0].die(); await settled(P.slice(1), P[1]);
+  await until(() => tv.n === 2 && tv.state === 'ok', 'moved along'); const n = tv.views; await until(() => tv.views > n + 5, 'still watching'); assert.ok(!tv.ref);
+  P[1].die(); P[2].die(); await zz(2500); assert.ok(!tv.ref, 'even when nobody is left');
+});
+test('a player who becomes the TV gives up their seat', async () => {
+  const { hub, P } = await table(4); P[3].close(); const tv = await phone(hub, 'd', P[0].code, { watch: true });
+  await until(() => !P[0].room.p.d?.on, 'seat is empty'); await zz(600); assert.ok(!P[0].room.p.d?.on); assert.ok(!tv.ref);
 });
