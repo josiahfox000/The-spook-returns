@@ -1,9 +1,9 @@
 // The rules. `s` is plain data, so a checkpoint is just JSON and any phone can pick the game up.
 import { C, CHARS } from './config.js';
-import { ROOMS, DISGUISES, through, arrive, stride, spots, fit } from './map.js';
-export const VERSION = 2;
+import { ROOMS, DISGUISES, FRONT, through, arrive, stride, spots, fit, sees, atFront } from './map.js';
+export const VERSION = 3;
 export function newGame(code, owner, seed = 1) {
-  return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], flick: {}, trail: [], ev: [], evn: 0 };
+  return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], lamps: [], lampPend: [], need: 0, open: 0, flick: {}, trail: [], ev: [], evn: 0 };
 }
 function rnd(s) {
   s.rng = (s.rng + 0x6d2b79f5) >>> 0;
@@ -140,13 +140,14 @@ function nextRound(s) {
     return phase(s, 'over');
   }
   s.round++;
-  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, idle: 0, flick: {}, trail: [], pend: [], ev: [], swing: 0 });
+  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, idle: 0, flick: {}, trail: [], pend: [], lamps: [], lampPend: [], open: 0, ev: [], swing: 0 });
   const S = spots(4),
     used = [];
   for (const id of s.seats) {
     const p = s.p[id];
     p.gain = 0;
     p.caught = 0;
+    p.esc = 0;
     p.alive = around(s, id);
     let at = { x: 240, y: 170 };
     if (id !== s.mon)
@@ -160,7 +161,58 @@ function nextRound(s) {
   s.batts = [];
   const rooms = ROOMS.map((_, i) => i).filter((i) => i !== 4);
   for (let i = 0; i < C.batteries; i++) addBattery(s, rooms.splice(Math.floor(rnd(s) * rooms.length), 1)[0]);
+  s.need = C.lampNeed[Math.min(living(s).length, C.lampNeed.length - 1)];
+  for (let i = 0; i < C.lampsOut; i++) addLamp(s);
   phase(s, 'reveal');
+}
+/** A lantern turns up in a room that has none. Never the Grand Hall: that's where the way out is. */
+function addLamp(s) {
+  const rooms = ROOMS.map((_, i) => i).filter((i) => i !== FRONT.room && !s.lamps.some((l) => l.room === i));
+  if (!rooms.length) return;
+  const room = pick(s, rooms);
+  s.lamps.push({ room, ...pick(s, spots(room)), p: 0, by: [] });
+}
+export const lampsLit = (s) => s.lamps.filter((l) => l.p >= 1).length;
+/** Is this flashlight on this lantern? */
+export function shines(p, l) {
+  if (!p.lit || p.room !== l.room) return false;
+  const dx = l.x - p.x,
+    dy = (l.y - p.y) * 1.39,
+    far = Math.hypot(dx, dy);
+  if (far > C.lampReach) return false;
+  const off = Math.abs(((((Math.atan2(dy, dx) - p.d) % 6.283185) + 9.424778) % 6.283185) - 3.141593);
+  return (far < 16 || off < 0.4) && sees(p.room, p.x, p.y, l.x, l.y);
+}
+function lanterns(s, dt) {
+  if (s.open) return;
+  for (const l of s.lamps) {
+    if (l.p >= 1) continue;
+    const by = living(s).filter((id) => shines(s.p[id], l));
+    if (!by.length) continue;
+    l.p = Math.min(1, l.p + (dt * Math.min(2, by.length)) / C.lampHold);
+    for (const id of by) if (!l.by.includes(id)) l.by.push(id);
+    if (l.p < 1) continue;
+    for (const id of l.by) if (s.p[id]) (s.p[id].gain += C.perLamp), (s.p[id].score += C.perLamp);
+    emit(s, 'lamp', { room: l.room, lit: lampsLit(s) });
+    if (lampsLit(s) >= s.need) {
+      s.open = 1;
+      s.lamps = s.lamps.filter((q) => q.p >= 1);
+      s.lampPend = [];
+      emit(s, 'open');
+      return;
+    }
+    s.lampPend.push(s.clock + C.lampBack);
+  }
+  for (const at of s.lampPend) if (s.clock >= at) addLamp(s);
+  s.lampPend = s.lampPend.filter((at) => s.clock < at);
+}
+/** Out of the front door and away. */
+function escape(s, id) {
+  const p = s.p[id];
+  Object.assign(p, { alive: false, esc: 1, lit: false, wait: 0 });
+  p.gain += C.escape;
+  p.score += C.escape;
+  emit(s, 'escaped', { i: s.seats.indexOf(id) });
 }
 const addBattery = (s, room) => s.batts.push({ room, ...pick(s, spots(room)) });
 
@@ -200,7 +252,7 @@ function tapB(s, id, p, k) {
     if (!s.pop) s.pop = s.clock + C.popOut;
   } else if (s.clock >= s.hideOk && s.clock >= s.stun && DISGUISES[k]) {
     const near = living(s).map((i) => s.p[i]).filter((q) => q.room === p.room);
-    const at = fit(p.room, DISGUISES[k], p.x, p.y, near);
+    const at = fit(p.room, DISGUISES[k], p.x, p.y, near.concat(s.lamps.filter((l) => l.room === p.room)));
     if (!at) return emit(s, 'nofit', { to: id });
     s.fake = { room: p.room, k: DISGUISES[k], ...at };
     s.pop = 0;
@@ -215,14 +267,11 @@ function haunt(s, id, p, k) {
   if (k === 'flick') s.flick[p.room] = s.clock + C.flicker;
   emit(s, k, { room: p.room });
 }
-const points = (s, t) => Math.floor(Math.min(t, C.hunt) / 10 + 1e-6) * C.perTen;
 function out(s, id, n) {
   const p = s.p[id];
   p.alive = false;
   p.lit = false;
   p.wait = 0;
-  p.gain = s.ph === 'hunt' ? points(s, s.pt) : 0;
-  p.score += p.gain;
   if (n) p.caught = 1;
 }
 function finish(s, note) {
@@ -231,12 +280,7 @@ function finish(s, note) {
     if (s.p[s.mon] && !s.defer[s.mon]) (s.defer[s.mon] = 1), s.order.push(s.mon);
     else s.rounds--;
     s.round--;
-  } else
-    for (const id of living(s)) {
-      const p = s.p[id];
-      p.gain = points(s, s.pt) + C.sunrise;
-      p.score += p.gain;
-    }
+  }
   s.note = note;
   s.fake = null;
   phase(s, 'score');
@@ -280,9 +324,9 @@ export function step(s, dt) {
     addBattery(s, pick(s, ROOMS.map((_, i) => i).filter((i) => i !== b.from && !taken.includes(i))));
   }
   s.pend = s.pend.filter((b) => s.clock < b.at);
+  lanterns(s, dt);
   s.trail = s.trail.filter((t) => s.clock - t.at < C.sniffTrail);
-  if (!living(s).length) finish(s, 'all');
-  else if (s.pt >= C.hunt - 1e-6) finish(s, 'sunrise');
+  if (!living(s).length || (C.hunt && s.pt >= C.hunt)) finish(s, s.seats.some((id) => s.p[id].esc) ? 'escaped' : 'all');
 }
 function walk(s, id, p, dt) {
   const [ax, ay] = p.in || [0, 0],
@@ -303,6 +347,7 @@ function walk(s, id, p, dt) {
     else {
       const f = s.fake && s.fake.room === p.room ? [s.fake] : [];
       Object.assign(p, stride(p.room, p.x, p.y, ax * v * dt, ay * v * dt * C.depth, f));
+      if (!mon && s.open && ay < -0.3 && atFront(p.room, p.x, p.y)) return escape(s, id);
       door(s, p, ax, ay);
       if (!mon && s.clock - (p.tr || 0) > 0.24) (p.tr = s.clock), s.trail.push({ at: s.clock, room: p.room, x: Math.round(p.x), y: Math.round(p.y), d: p.d });
     }

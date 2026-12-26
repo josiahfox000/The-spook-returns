@@ -243,6 +243,10 @@ export function createSession({ T, name, ch, times = {} }) {
     get room() {
       return last;
     },
+    /** The live game, on the referee's phone only. For tests. */
+    get game() {
+      return game;
+    },
     get direct() {
       return !game && !!link?.direct?.();
     },

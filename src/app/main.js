@@ -257,9 +257,9 @@ function scores() {
     n = list.filter((p) => p.caught).length;
   const top = list[0]?.score ?? 0,
     win = list.filter((p) => p.score === top);
-  $('#shead').textContent = over ? (win.length > 1 ? 'A shared victory' : `${win[0].name} wins`) : { all: 'Nobody made it', sunrise: 'Sunrise', cancelled: 'The Spook vanished', empty: 'Everybody left' }[r.note] || 'Sunrise';
-  $('#ssub').textContent = over ? `${win.map((p) => p.name).join(' and ')} with ${top} points.` : r.note === 'cancelled' ? 'No points this round. Their turn moves to the end.' : mon ? `${mon.name} was the Spook and caught ${n}.` : '';
-  $('#list').innerHTML = list.map((p) => `<li class="${p.i === S.me ? 'me' : ''} ${p.on ? '' : 'off'}">${pic(p.ch + '_f0', 1)}<b>${esc(p.name)}</b><span>${over ? '' : p.i === r.mon ? (r.note === 'cancelled' ? '' : `Spook +${p.gain}`) : p.alive || p.gain ? `${p.caught ? 'Caught' : p.alive ? 'Survived' : 'Left'} +${p.gain}` : p.caught ? 'Caught +0' : ''}</span><strong>${p.score}</strong></li>`).join('');
+  $('#shead').textContent = over ? (win.length > 1 ? 'A shared victory' : `${win[0].name} wins`) : { all: 'Nobody made it', escaped: 'They got out', cancelled: 'The Spook vanished', empty: 'Everybody left' }[r.note] || 'Round over';
+  $('#ssub').textContent = over ? `${win.map((p) => p.name).join(' and ')} with ${top} points.` : r.note === 'cancelled' ? 'No points this round. Their turn moves to the end.' : mon ? `${mon.name} was the Spook and caught ${n}. ${list.filter((p) => p.esc).length} got out.` : '';
+  $('#list').innerHTML = list.map((p) => `<li class="${p.i === S.me ? 'me' : ''} ${p.on ? '' : 'off'}">${pic(p.ch + '_f0', 1)}<b>${esc(p.name)}</b><span>${over ? '' : p.i === r.mon ? (r.note === 'cancelled' ? '' : `Spook +${p.gain}`) : p.alive || p.gain || p.esc ? `${p.caught ? 'Caught' : p.esc ? 'Escaped' : p.alive ? 'Survived' : 'Left'} +${p.gain}` : p.caught ? 'Caught +0' : ''}</span><strong>${p.score}</strong></li>`).join('');
   $('#snext').hidden = over;
   $('#sbtns').hidden = !over;
   clearInterval(tickT);

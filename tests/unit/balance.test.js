@@ -43,11 +43,10 @@ test('CPUs never get stuck on furniture or doorways', () => {
   assert.ok(stuck / walking < 0.015, `stuck ${((100 * stuck) / walking).toFixed(2)}% of the time`);
   assert.ok(turns / (walking / 1800) < 12, `${turns} turn-arounds`);
 });
-test('120 bot rounds with 8 players: 3 to about 5 catches on average', () => {
-  const r = play(8, 15);
+test('64 bot rounds with 8 players: about half get caught, half get out', () => {
+  const r = play(8, 8);
   console.log(JSON.stringify({ ...r, catches: r.catches.join('') }));
-  assert.equal(r.rounds, 120);
-  assert.ok(r.mean >= 3 && r.mean <= 5.3, // 120 rounds wobble by about 0.25 either way
-     String(r.mean));
+  assert.equal(r.rounds, 64);
+  assert.ok(r.mean >= 2.3 && r.mean <= 4.5, String(r.mean));
 });
 test('small groups finish too', () => { const r = play(3, 5); assert.equal(r.rounds, 15); console.log(r.mean); });

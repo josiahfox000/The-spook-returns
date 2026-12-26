@@ -1,5 +1,5 @@
 // Turns "what this phone sees" into sprites and lights.
-import { ROOMS, KINDS, doorsOf } from '../core/map.js';
+import { ROOMS, KINDS, FRONT, doorsOf } from '../core/map.js';
 const FLAMES = { candles: [[-9, 52], [0, 50], [9, 52]], table: [[-9, 50], [0, 49], [9, 50]], desk: [[39, 42]] };
 const block = (i) => [i.x - KINDS[i.k].w / 2 + 1, i.y - KINDS[i.k].d + 0.5, i.x + KINDS[i.k].w / 2 - 1, i.y - 1];
 const face = (d) => (Math.sin(d) < -0.75 ? 'b' : Math.sin(d) > 0.75 ? 'f' : 's');
@@ -26,6 +26,18 @@ export function build(v, t) {
     zap = lightning(v.c || 0),
     walk = (p) => (p.mv ? [1, 0, 2, 0][Math.floor(t * 7 + p.x * 0) % 4] : 0);
   for (const x of R.windows) sp.push({ n: zap > 0.35 ? 'glass_flash' : 'glass', x, y: 64, g: 86, glow: 1, a: zap > 0.35 ? 0.6 + zap * 0.4 : v.role === 'mon' ? 1 : 0.85 });
+  if (v.room === FRONT.room) {
+    sp.push({ n: v.open ? 'door_open' : 'door_shut', x: FRONT.x, y: 86, g: 86, ...(v.open && { glow: 1 }) });
+    if (v.open) glows.push([FRONT.x, 104, 20, 120, 0.72, 0.88, 1, 1.5]);
+  }
+  for (const [x, y, p] of v.lt || []) {
+    sp.push({ n: p >= 1 ? 'lantern_on' : 'lantern_off', x, y, ...(p >= 1 && { glow: 1 }) });
+    if (p >= 1) glows.push([x, y, 14, 230, 1, 0.72, 0.38, 1.9 + 0.08 * Math.sin(t * 7 + x)]);
+    else if (p > 0) {
+      sp.push({ n: 'flame' + (Math.floor(t * 9) % 3), x, y: y - 6, g: y + 0.1, glow: 1 });
+      glows.push([x, y, 14, 20 + 50 * p, 1, 0.7, 0.35, 0.4 + 0.7 * p]);
+    }
+  }
   const solid = [...R.items];
   if (v.fake) {
     const f = { k: v.fake[0], x: v.fake[1], y: v.fake[2], fake: 1 };

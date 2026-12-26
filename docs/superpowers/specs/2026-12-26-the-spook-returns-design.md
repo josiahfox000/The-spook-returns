@@ -4,6 +4,13 @@ A phone-only scary party game for 6 to 8 friends. One player is the monster each
 
 Items marked **(my call)** were not discussed. They are proposals, open to change.
 
+
+> **Changed after launch, at Josiah's request: lanterns and the front door replace the 3-minute timer.** Where the text below mentions sunrise, a timer or time points, this wins.
+> - Light enough lanterns and the front door in the Grand Hall unlocks. Walk out to escape. **No timer.** A round ends when everybody is out or caught. **The Spook cannot put lanterns out.**
+> - My calls: two unlit lanterns are out at a time in random rooms (never the Grand Hall), and the next turns up 12 seconds after one is lit. One takes 4 seconds of light, or 2 with two beams. Progress is kept. Everybody, Spook included, is told which room was lit.
+> - Lanterns needed: 4 with 3 players, 5 with 4, 6 with 5 or 6, 7 with 7 or 8 (my call).
+> - Points: 50 per lantern you helped light, 100 for escaping, 100 per catch (my call). People who escape float around like ghosts until the round ends (my call).
+
 ## Why, and what good looks like
 
 Josiah runs family and friend game nights and has already made Bible Bash, Deep Spot, Needle Drop and Letter Drop. Those need a TV. This one needs only phones.

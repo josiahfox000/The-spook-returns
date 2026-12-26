@@ -1,11 +1,11 @@
 // The CPU players, also used for tuning and tests. They only know what a phone would be shown, plus what they remember.
 import { C } from './config.js';
-import { doorsOf, spots, DISGUISES } from './map.js';
+import { doorsOf, spots, DISGUISES, FRONT, atFront, route, sees } from './map.js';
 import { distance, exit, steer, warm } from './nav.js';
 import { viewFor } from './view.js';
-import { step, input, skipping } from './sim.js';
-// How sharp a CPU Spook is: seconds to notice you in a new room, how often it follows you out, seconds to gloat after a catch, seconds to poke around an empty room.
-export const SPOOK = { look: 0.7, follow: 0.4, gloat: 2, search: 2.5 };
+import { step, input, skipping, shines } from './sim.js';
+// How sharp a CPU Spook is: seconds to notice you in a new room, how often it follows you out, seconds to gloat after a catch, seconds to poke around an empty room, how often it goes to look at a freshly lit lantern, how often it heads for the open front door.
+export const SPOOK = { look: 0.7, follow: 0.4, gloat: 2, search: 2.5, lure: 0.8, guard: 0.8 };
 const any = (a, rnd) => a[Math.floor(rnd() * a.length)];
 const best = (a, f) => a.map((e) => [f(e), e]).sort((p, q) => q[0] - p[0])[0]?.[1];
 /** What one CPU's thumbs do now, in the same form a phone sends. `m` is its memory. */
@@ -19,7 +19,7 @@ export function botInput(s, id, m, rnd = Math.random) {
   if (v?.me && (v.ph === 'head' || v.ph === 'hunt')) {
     const [r, x, y] = v.me,
       now = v.c;
-    if (m.round !== s.round || m.role !== v.role) Object.assign(m, { round: s.round, role: v.role, room: null, been: {}, spook: null, hot: 0, gloat: 0, seen: 0, lost: null, trail: null });
+    if (m.round !== s.round || m.role !== v.role) Object.assign(m, { round: s.round, role: v.role, room: null, been: {}, spook: null, hot: 0, gloat: 0, seen: 0, lost: null, trail: null, lure: null, heard: 0 });
     if (m.room !== r) {
       const back = m.room !== null && doorsOf(r).find((e) => e.to === m.room);
       Object.assign(m, { room: r, since: now, back: back || null, door: null, goal: null, rest: now + rnd() * 0.5, slow: SPOOK.look + rnd() * SPOOK.look, strolls: Math.floor(rnd() * 3), think: 0, plan: 0 });
@@ -44,8 +44,14 @@ export function botInput(s, id, m, rnd = Math.random) {
   const l = d ? Math.hypot(...d) || 1 : 1;
   return [(m.seq = Math.max(m.seq || 0, p.seq) + 1), ((d?.[0] || 0) / l).toFixed(2), ((d?.[1] || 0) / l).toFixed(2), m.a, m.b, m.k].join('|');
 }
+/** Out through the front door. */
+const flee = (r, x, y, f) => (atFront(r, x, y) ? [0, -1] : steer(r, x, y, FRONT.x, FRONT.y + 2, f) || [FRONT.x - x, FRONT.y - y]);
 function survive(v, m, r, x, y, now, open, f, rnd) {
   const mon = v.mon;
+  if (v.open && r === FRONT.room) {
+    const to = distance(r, x, y, FRONT.x, FRONT.y + 2) / C.playerSpeed;
+    if (!mon || v.safe || mon[4] || to < distance(r, mon[0], mon[1], FRONT.x, FRONT.y + 2) / (C.playerSpeed * C.monsterEdge)) return flee(r, x, y, f);
+  }
   if (mon) {
     m.seen ||= now + 0.2 + rnd() * 0.35; // takes a moment to react
     m.spook = { room: r, at: now };
@@ -78,11 +84,23 @@ function survive(v, m, r, x, y, now, open, f, rnd) {
     if (v.fake && v.pop) m.hot = now + 3;
   }
   const calm = open.filter((e) => !(m.spook && now - m.spook.at < 12 && e.to === m.spook.room)),
-    leave = () => (m.door = any(calm.length ? calm : open, rnd));
+    leave = () => (m.door = best(calm.length ? calm : open, (e) => Math.min(40, now - (m.been[e.to] ?? -40)) + rnd() * 30)); // somewhere I haven't looked lately
   if (now < m.hot) return exit(r, x, y, m.door && open.includes(m.door) ? m.door : (m.door = best(calm.length ? calm : open, (e) => -distance(r, x, y, e.x, e.y) - rnd() * 90)), f); // it's right behind me
   if (v.bt.length && v.bat < 0.75) {
     const b = best(v.bt, (q) => -distance(r, x, y, ...q));
     return steer(r, x, y, ...b, f);
+  }
+  if (v.open) {
+    const d = route(r, FRONT.room);
+    if (d && calm.includes(d)) return exit(r, x, y, (m.door = d), f);
+  }
+  const l = v.lt.find((q) => q[2] < 1);
+  if (l && v.lit && v.ph === 'hunt') {
+    // stand off a little and hold the light on it
+    const me = { room: r, x, y, d: v.me[3], lit: 1 },
+      at = { room: r, x: l[0], y: l[1] };
+    if (Math.hypot(l[0] - x, (l[1] - y) * 1.39) < 70 && sees(r, x, y, l[0], l[1])) return shines(me, at) ? null : [l[0] - x, (l[1] - y) * 1.39];
+    return steer(r, x, y, l[0], l[1], f);
   }
   if (m.door) return exit(r, x, y, m.door, f);
   if (m.goal) {
@@ -101,6 +119,8 @@ function survive(v, m, r, x, y, now, open, f, rnd) {
 function hunt(v, m, r, x, y, now, open, rnd) {
   if (v.ph !== 'hunt') return null;
   const prey = v.who.filter((w) => !w[6]);
+  for (const e of v.ev) if (e.k === 'lamp' && e.n > m.heard) (m.heard = e.n), rnd() < SPOOK.lure && e.room !== r && (m.lure = e.room);
+  if (m.lure === r) m.lure = null;
   if (v.hid !== undefined) {
     const close = prey.some((w) => Math.hypot(w[1] - x, (w[2] - y) * 1.4) < 42);
     m.until ??= now + 8 + rnd() * 12;
@@ -155,7 +175,9 @@ function hunt(v, m, r, x, y, now, open, rnd) {
     m.goal = [g.x, g.y];
     return steer(r, x, y, ...m.goal);
   }
-  m.door = best(open, (e) => Math.min(40, now - (m.been[e.to] ?? -40)) + rnd() * 25);
+  const to = v.open && r !== FRONT.room && rnd() < SPOOK.guard ? FRONT.room : m.lure,
+    way = to !== null && to !== undefined && route(r, to);
+  m.door = way && open.includes(way) ? way : best(open, (e) => Math.min(40, now - (m.been[e.to] ?? -40)) + rnd() * 25);
   return exit(r, x, y, m.door);
 }
 /** Move the whole game on by dt, CPUs included. `brain` is a plain object the referee keeps; a new referee can start with an empty one. */

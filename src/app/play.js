@@ -1,7 +1,7 @@
 // The part you hold sideways: draws the room, moves you at once, smooths everybody else, and reads your thumbs.
 import { C } from '../core/config.js';
-import { ROOMS, DISGUISES, stride, through, arrive, doorsOf } from '../core/map.js';
-import { float } from '../core/sim.js';
+import { ROOMS, DISGUISES, FRONT, stride, through, arrive, doorsOf, route } from '../core/map.js';
+import { float, shines } from '../core/sim.js';
 import { createRenderer, sprite, VH } from '../gfx/gl.js';
 import { build, lightning } from '../gfx/scene.js';
 import { play, setWind, gramophone, gramStop } from './audio.js';
@@ -11,6 +11,7 @@ const buzz = (p) => navigator.vibrate?.(p);
 const G_ROOM = ROOMS.findIndex((r) => r.items.some((i) => i.k === 'gramophone')),
   G_AT = ROOMS[G_ROOM].items.find((i) => i.k === 'gramophone');
 const NAMES = { plant: 'Plant', armchair: 'Armchair', clock: 'Clock', armor: 'Armor', lamp: 'Lamp', sidetable: 'Table' };
+const WAY = { n: 'TOP DOOR', s: 'BOTTOM DOOR', w: 'LEFT DOOR', e: 'RIGHT DOOR', trap: 'TRAPDOOR' };
 export async function createPlay({ stage, send, soft, fps = 0 }) {
   const cv = $('#view'),
     gfx = await createRenderer(cv);
@@ -176,7 +177,13 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       else if (e.k === 'flick' && e.room === me?.room) play('flicker', 0.7), caption('The lights flicker');
       else if (e.k === 'boo' && e.room === me?.room) play('boo', 1), v.role !== 'mon' && (caption('IT WAS THE SPOOK!', 1), buzz([60, 40, 120]));
       else if (e.k === 'pick') play('pick', 0.7), caption('Fresh batteries');
-      else if (e.k === 'nofit') caption('No room to hide here');
+      else if (e.k === 'lamp') play('bell', 0.45), e.lit < v.lan?.[1] && caption(`${ROOMS[e.room].name} lantern lit. ${v.lan[1] - e.lit} to go`);
+      else if (e.k === 'open') play('sunrise', 0.9), buzz([80, 60, 80]), caption(v.role === 'mon' ? 'THE FRONT DOOR IS OPEN! Stop them!' : v.role === 'live' ? 'THE FRONT DOOR IS OPEN! RUN!' : 'THE FRONT DOOR IS OPEN!');
+      else if (e.k === 'escaped') {
+        const mine = room.seats[e.i] === myPid;
+        play(mine ? 'sunrise' : 'pick', 0.8);
+        caption(mine ? 'YOU GOT OUT!' : `${p.name} got out!`);
+      } else if (e.k === 'nofit') caption('No room to hide here');
     }
   }
   function scare() {
@@ -290,7 +297,7 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     const same = v.me[0] === me.room;
     const o = smooth();
     gfx.draw(
-      build({ room: me.room, role: v.role, c: v.c, me: { ...me, ch: room?.p[myPid]?.ch || 'percy', lit: v.lit && v.role === 'live', low: v.bat < 0.15 }, who: same ? o.who : [], mon: same ? o.mon : null, fake: same ? v.fake : null, pop: v.pop, bt: same ? v.bt : [], flick: same && v.flick, sniff: same ? v.sniff : null, stun: v.stun }, t / 1000),
+      build({ room: me.room, role: v.role, c: v.c, me: { ...me, ch: room?.p[myPid]?.ch || 'percy', lit: v.lit && v.role === 'live', low: v.bat < 0.15 }, who: same ? o.who : [], mon: same ? o.mon : null, fake: same ? v.fake : null, pop: v.pop, bt: same ? v.bt : [], lt: same ? v.lt : [], open: v.open, flick: same && v.flick, sniff: same ? v.sniff : null, stun: v.stun }, t / 1000),
     );
     const z = lightning(v.c);
     if (z > 0 && !zapped) (zapped = 1), setTimeout(() => on && play('thunder', 0.55), 500);
@@ -312,16 +319,17 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
   }
   function hud(t) {
     const hunt = v.ph === 'hunt',
-      left = Math.max(0, Math.ceil((v.ph === 'reveal' ? C.reveal : v.ph === 'head' ? C.headStart : C.hunt) - v.pt)),
+      left = hunt ? 0 : Math.max(0, Math.ceil((v.ph === 'reveal' ? C.reveal : C.headStart) - v.pt)),
       mon = v.role === 'mon',
       live = v.role === 'live';
-    set($('#clock'), 'text', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
-    set($('#clockwhat'), 'text', hunt ? 'UNTIL SUNRISE' : v.ph === 'head' ? (mon ? 'UNTIL YOU WAKE' : 'UNTIL IT WAKES') : 'GET READY');
-    set($('#top'), 'cls', hunt && left <= 20 ? 'soon' : '');
+    const way = v.open && route(me.room, FRONT.room);
+    set($('#clock'), 'text', !hunt ? `0:${String(left).padStart(2, '0')}` : v.open ? (live ? 'RUN!' : 'DOOR OPEN') : `${v.lan[0]} / ${v.lan[1]}`);
+    set($('#clockwhat'), 'text', hunt ? (!v.open ? 'LANTERNS LIT' : way ? `GRAND HALL: ${WAY[way.side]}` : 'FRONT DOOR IS RIGHT HERE') : v.ph === 'head' ? (mon ? 'UNTIL YOU WAKE' : 'UNTIL IT WAKES') : 'GET READY');
+    set($('#top'), 'cls', hunt && v.open ? 'soon' : '');
     set($('#alive'), 'text', `${v.left} ALIVE`);
     if (left !== secs) {
       secs = left;
-      if ((v.ph === 'head' && left <= 3 && left > 0) || (hunt && left <= 10 && left > 0)) play('tick', 0.6);
+      if (v.ph === 'head' && left <= 3 && left > 0) play('tick', 0.6);
     }
     set($('#bat'), 'hidden', !live);
     if (live) {
@@ -329,11 +337,11 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       set($('#bat'), 'cls', v.bat <= 0 ? 'dead' : v.bat < 0.25 ? 'low' : '');
     }
     set($('#role'), 'hidden', live);
-    if (!live) set($('#role'), 'text', mon ? 'THE SPOOK' : 'GHOST');
+    if (!live) set($('#role'), 'text', mon ? 'THE SPOOK' : v.out ? 'YOU GOT OUT' : 'GHOST');
     // reveal card
     const card = v.ph === 'reveal';
     set($('#card'), 'hidden', !card);
-    if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? 'SURVIVE' : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before sunrise. Hide as furniture when they get careful.' : live ? 'Somebody here is the Spook. Stay alive until sunrise, and keep your light fed.' : 'You came in late. Haunt this round, play the next one.');
+    if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? 'ESCAPE' : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before they light the lanterns and get out. Hide as furniture when they get careful.' : live ? `Find lanterns and hold your light on them. Light ${v.lan[1]} to unlock the front door, then run.` : 'You came in late. Haunt this round, play the next one.');
     set($('#sleep'), 'hidden', !(mon && v.ph === 'head'));
     if (mon && v.ph === 'head') set($('#sleepn'), 'text', String(left));
     set($('#wait'), 'hidden', v.pause === undefined && !v.skip && t - lastAt < 2500);
@@ -355,7 +363,9 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
       set(B, 'cls', 'act ' + (mon ? 'mon' : 'ghost') + (v.hid !== undefined ? ' hot' : ''));
     }
     if (!mon || !hunt || cd[1] > 0 || v.hid !== undefined) $('#picks').hidden = true;
-    set($('#hid'), 'hidden', v.hid === undefined);
+    const wick = live && hunt && !v.open && v.me[0] === me.room && v.lt.find((l) => l[2] < 1 && shines({ ...me, lit: v.lit }, { room: me.room, x: l[0], y: l[1] }));
+    set($('#hid'), 'hidden', v.hid === undefined && !wick);
+    if (wick) set($('#hid'), 'text', `Lighting the lantern... ${Math.round(wick[2] * 100)}%`);
     if (v.hid !== undefined && v.fake) set($('#hid'), 'text', `You are ${v.fake[0] === 'armchair' || v.fake[0] === 'armor' ? 'an' : 'a'} ${NAMES[v.fake[0]].toLowerCase()}. ${Math.ceil(v.hid)}`);
     set($('#edge'), 'cls', !mon && hunt && v.near ? 'near' + v.near : '');
     if (hunt && !mon && v.near && t > stompAt) (stompAt = t + (v.near === 2 ? 520 : 760)), play('stomp', v.near === 2 ? 0.9 : 0.35), v.near === 2 && live && play('heart', 0.5);

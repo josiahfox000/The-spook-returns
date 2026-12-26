@@ -4,7 +4,12 @@ export const C = {
   maxPlayers: 8,
   reveal: 4,
   headStart: 10,
-  hunt: 180,
+  hunt: 0, // no time limit; tests set one to keep rounds short
+  lampsOut: 2, // unlit lanterns standing around at once
+  lampNeed: [0, 3, 4, 5, 6, 6, 7, 7], // lanterns to light, by number of survivors
+  lampHold: 4, // seconds of light one takes; two beams are twice as fast
+  lampBack: 12, // seconds until the next one turns up
+  lampReach: 110,
   score: 15,
   playerSpeed: 78,
   monsterEdge: 1.15, // how much faster than a player
@@ -29,8 +34,8 @@ export const C = {
   doorNoReturn: 3,
   ghostWait: 10,
   flicker: 2,
-  perTen: 10,
-  sunrise: 50,
+  perLamp: 50, // to everybody whose light helped
+  escape: 100,
   perCatch: 100,
   dropGrace: 15,
   resumePause: 3,

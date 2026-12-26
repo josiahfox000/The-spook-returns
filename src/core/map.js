@@ -59,6 +59,9 @@ export const ROOMS = [
   room('Kitchen', 'stove 72 99, counter 160 99, counter 336 99, counter 240 164, crate 66 202, barrel 92 208, sidetable 420 104, plant 400 200, crate 350 208', { windows: [160] }),
   room('Dining Room', 'table 250 168, chair 200 138, chair 250 138, chair 300 138, armor 216 98, sidetable 258 98, clock 336 95, candles 392 100, plant 62 103, lamp 424 104, armchair 80 204', { north: 150, windows: [295], trap: { x: 404, y: 188 } }),
 ];
+/** The front door, on the back wall of the Grand Hall. */
+export const FRONT = { room: 4, x: 320, y: FLOOR.y0 };
+export const atFront = (r, x, y) => r === FRONT.room && Math.abs(x - FRONT.x) < 24 && y < FRONT.y + 7;
 const PASSAGE = { 0: 8, 8: 0, 2: 6, 6: 2 };
 const mk = (r) => {
   const c = r % 3,
@@ -127,6 +130,12 @@ export function move(r, x, y, dx, dy, extra = []) {
     if (!near.some((i) => hits(i, x, ny))) y = ny;
   }
   return { x, y };
+}
+/** Nothing standing between two points on the floor. */
+export function sees(r, x, y, tx, ty) {
+  const n = Math.ceil(Math.hypot(tx - x, ty - y) / 3);
+  for (let i = 1; i < n; i++) if (ROOMS[r].items.some((f) => hits(f, x + ((tx - x) * i) / n, y + ((ty - y) * i) / n, 0, 0))) return false;
+  return true;
 }
 export const free = (r, x, y) => !ROOMS[r].items.some((i) => hits(i, x, y));
 /** Floor points on foot from the doors, clear of door mouths and not hidden behind tall things. */

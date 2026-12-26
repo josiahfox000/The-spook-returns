@@ -1,6 +1,6 @@
 # The Spook Returns
 
-A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on their own phone, with no TV and nothing to install. Each round one of you is the Spook, and the rest try to survive until sunrise.
+A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on their own phone, with no TV and nothing to install. Each round one of you is the Spook, and the rest light lanterns to unlock the front door and escape.
 
 ## Playing
 1. Open the game's website, type your name and tap **New game**.
@@ -8,7 +8,7 @@ A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on thei
 3. Short on people? Tap **Add a CPU**. One person and two CPUs is enough.
 4. Once at least 3 players are in, tap **Start the night** and turn your phones sideways.
 
-Everybody is the Spook once. Survivors get 10 points for every 10 seconds plus 50 at sunrise. The Spook gets 100 per catch. If the host's phone locks or leaves, another phone takes over.
+Everybody is the Spook once. Survivors get 50 points for each lantern they help light and 100 for escaping. The Spook gets 100 per catch. If the host's phone locks or leaves, another phone takes over.
 
 ## Developer notes
 - `npm install`, `npm test` (rules, map, handoff, balance), `npm run e2e` (8 phones in a browser), `npm run test:fb` (Firebase emulators, needs Java and firebase-tools 13).

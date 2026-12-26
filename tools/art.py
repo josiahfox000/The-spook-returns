@@ -379,6 +379,23 @@ g2 = Cv(42, 50); g2.A = np.clip(g.A*2.2+40, 0, 255); g2.M = g.M.copy(); g2.put(m
 im = Image.new('1', (42, 50)); dr = ImageDraw.Draw(im); dr.line([(28, 2), (22, 12), (30, 20), (18, 32), (24, 38), (14, 49)], fill=1); dr.line([(30, 20), (37, 28), (34, 36)], fill=1); g2.put(np.array(im) & g.M, 'f4faff'); spr('glass_flash', g2, 21, 50)
 meta = json.load(open(sys.argv[1]))
 for i, d in enumerate(ROOMS): room(i, d, meta[i])
+# the front door of the mansion, shut and open, and the lanterns that unlock it
+for nm in ('door_shut', 'door_open'):
+    c = Cv(56, 70); c.box(0, 4, 56, 70, '46281a'); c.box(2, 6, 54, 70, '825031'); c.box(5, 9, 51, 70, '1e100c'); c.box(0, 2, 56, 6, 'a56d43'); c.box(18, 0, 38, 3, 'c79a34')
+    if nm == 'door_shut':
+        for x0 in (6, 29):
+            c.put(c.rect(x0, 10, x0+21, 70), rmp(WD, c.N3*.55+.35))
+            for y0, y1 in ((14, 36), (41, 65)): c.box(x0+3, y0, x0+18, y1, '2f1a12'); c.put(c.rect(x0+4, y0+1, x0+17, y1-1), rmp(WD, c.N3*.5+.25))
+        c.box(27, 10, 29, 70, '1e100c'); c.box(20, 37, 36, 43, '566070'); c.box(20, 37, 36, 38, '828e9c'); c.box(25, 34, 31, 47, 'c79a34'); c.box(26, 35, 30, 36, 'f0d275'); c.box(27, 39, 29, 43, '1e100c')
+    else:
+        c.put(c.rect(12, 10, 44, 70), rmp(ramp('5878a8', '80a4cc', 'a8c8e4', 'd4e8f4'), 1-c.y/85+c.N1*.15)); c.oval(34, 21, 5, 5, 'f4faff'); c.put(c.rect(12, 54, 44, 70), rmp(ramp('1c3040', '2a4658', '3c5c6c'), c.N1)); c.put(c.poly([(24, 54), (31, 54), (41, 70), (15, 70)]), '9ab4bc')
+        for a, b in (((5, 9), (12, 14)), ((51, 9), (44, 14))): c.put(c.poly([a, b, (b[0], 66), (a[0], 70)]), rmp(WD, c.N3*.5+.4))
+    spr(nm, c, 28, 70)
+for nm, glass in (('lantern_off', '1c2830'), ('lantern_on', 'ffd878')):
+    c = Cv(16, 28); c.box(6, 0, 10, 1, 'c79a34'); c.box(5, 1, 6, 5, 'c79a34'); c.box(10, 1, 11, 5, 'c79a34'); c.box(4, 5, 12, 7, 'f0d275'); c.box(2, 7, 14, 9, 'c79a34'); c.box(3, 9, 13, 24, '4a3208'); c.box(4, 9, 12, 24, glass); c.box(4, 9, 5, 24, '8a6218'); c.box(11, 9, 12, 24, '8a6218'); c.box(1, 24, 15, 27, 'c79a34'); c.box(1, 24, 15, 25, 'f0d275')
+    if nm == 'lantern_on': c.oval(8, 18, 3, 4.5, 'fff4c8')
+    else: c.box(6, 11, 7, 18, '4a6068'); c.box(7, 21, 9, 24, 'e0dcd4')
+    spr(nm, c, 8, 27)
 # ------------------------------------------------------------ atlas: simple shelves
 names = sorted(S, key=lambda n: -S[n][0].h); AW = 1024; x = y = sh = 0; pos = {}
 for n in names:
