@@ -102,19 +102,28 @@ export function steer(r, x, y, tx, ty, f) {
   if (clear(r, x, y, tx, ty, f)) return [tx - x, (ty - y) / C.depth];
   const D = field(r, tx, ty, f);
   let [i] = start(r, D, x, y, f);
-  if (i < 0) return null;
+  if (i < 0) return [tx - x, (ty - y) / C.depth];
   const g = graph(r);
-  let go = i;
+  let go = i,
+    next = -1; // the step after the last one I can walk straight to
   for (let n = 0; n < 40 && D[i] > 0; n++) {
     let b = i;
     for (let k = 0; k < 8; k++) {
       const j = g[i * 8 + k];
       if (j >= 0 && D[j] < D[b]) b = j;
     }
-    if (b === i || !clear(r, x, y, px(b), py(b), f)) break;
+    if (b === i) break;
+    if (!clear(r, x, y, px(b), py(b), f)) {
+      next = b;
+      break;
+    }
     go = i = b;
   }
-  if (Math.hypot(px(go) - x, py(go) - y) < 1) return null;
+  // Already standing there: push on and slide past the corner. Stopping, or turning back for it, could last forever.
+  if (Math.hypot(px(go) - x, py(go) - y) < 5) {
+    if (next < 0) return [tx - x, (ty - y) / C.depth];
+    go = next;
+  }
   return [px(go) - x, (py(go) - y) / C.depth];
 }
 /** Which way to push to leave by door d. */

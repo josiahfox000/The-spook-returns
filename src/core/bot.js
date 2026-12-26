@@ -52,8 +52,11 @@ function decide(v, m, round, rnd) {
     if (d && v.role !== 'ghost') {
       if (!m.mark || m.mark[0] !== r || Math.hypot(m.mark[1] - x, m.mark[2] - y) > 6) m.mark = [r, x, y, now];
       else if (now - m.mark[3] > 0.6) (m.mark = null), (m.door = null), (m.jolt = now + 0.35), (m.way = rnd() * 6.283);
+      // Or shuffling about on one spot for ages.
+      if (!m.camp || m.camp[0] !== r || Math.hypot(m.camp[1] - x, m.camp[2] - y) > 18) m.camp = [r, x, y, now];
+      else if (now - m.camp[3] > 4) (m.camp = null), (m.door = null), (m.goal = null), (m.jolt = now + 0.5), (m.way = rnd() * 6.283);
       if (now < m.jolt) d = [Math.cos(m.way), Math.sin(m.way)];
-    } else m.mark = null;
+    } else m.mark = m.camp = null;
   }
   return d;
 }
