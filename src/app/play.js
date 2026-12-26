@@ -327,8 +327,9 @@ export async function createPlay({ stage, send, soft, fps = 0 }) {
     if (card) set($('#card'), 'cls', mon ? 'mon' : live ? 'live' : 'ghost'), set($('#cardhead'), 'text', mon ? 'YOU ARE THE SPOOK' : live ? 'SURVIVE' : 'YOU ARE A GHOST'), set($('#cardtext'), 'text', mon ? 'Touch them before sunrise. Hide as furniture when they get careful.' : live ? 'Somebody here is the Spook. Stay alive until sunrise, and keep your light fed.' : 'You came in late. Haunt this round, play the next one.');
     set($('#sleep'), 'hidden', !(mon && v.ph === 'head'));
     if (mon && v.ph === 'head') set($('#sleepn'), 'text', String(left));
-    set($('#wait'), 'hidden', v.pause === undefined && t - lastAt < 2500);
+    set($('#wait'), 'hidden', v.pause === undefined && !v.skip && t - lastAt < 2500);
     if (v.pause !== undefined) set($('#wait'), 'text', 'The lights went out... hang on');
+    else if (v.skip) set($('#wait'), 'text', 'Only CPUs left. Skipping ahead...');
     else set($('#wait'), 'text', 'Finding the others...');
     // buttons
     const A = $('#a'),

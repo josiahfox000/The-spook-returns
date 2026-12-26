@@ -1,6 +1,7 @@
 // One phone's seat at the table. Any phone can be the referee: it runs the rules and tells the others what they see.
 // The room for a code is SP-CODE-1, then -2, -3... The highest number that exists is the live one, so a handoff is just opening the next room.
 import * as G from '../core/sim.js';
+import { advance } from '../core/bot.js';
 import { viewFor } from '../core/view.js';
 export const roomKey = (code, n) => `SP-${code}-${n}`;
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -51,7 +52,8 @@ export function createSession({ T, name, ch, times = {} }) {
     dirty = false,
     beat = 0,
     errN = 0,
-    spoke = 0;
+    spoke = 0,
+    brain = {};
   const heard = {},
     errs = {},
     cb = { room() {}, view() {}, status() {}, error() {} };
@@ -77,6 +79,8 @@ export function createSession({ T, name, ch, times = {} }) {
     if (m.t === 'join') fail(id, G.join(game, id, m));
     else if (m.t === 'ch') fail(id, G.choose(game, id, m.ch));
     else if (m.t === 'start') fail(id, G.start(game, id));
+    else if (m.t === 'cpu') fail(id, G.addCpu(game, id));
+    else if (m.t === 'nocpu') fail(id, G.dropCpu(game, id, m.id));
     else if (m.t === 'again') G.again(game, id);
     dirty = true;
   }
@@ -90,6 +94,7 @@ export function createSession({ T, name, ch, times = {} }) {
   function openAsRef(num, g) {
     n = num;
     game = g;
+    brain = {};
     link = T.host(roomKey(code, n));
     for (const id in heard) delete heard[id];
     link.onMsg((id, m) => order(id, m));
@@ -110,20 +115,21 @@ export function createSession({ T, name, ch, times = {} }) {
   function tick() {
     if (closed || !game || asleep) return;
     const t = now();
-    let dt = Math.min(0.25, (t - lastTick) / 1000);
+    const dt = Math.min(0.25, (t - lastTick) / 1000);
     lastTick = t;
     for (const id of game.seats) {
+      if (game.p[id].cpu) continue;
       const on = id === me || t - (heard[id] ?? -1e9) < X.away;
       if (on !== game.p[id].on) G.presence(game, id, on), (dirty = true);
     }
     const ph = game.ph;
-    for (; dt > 0; dt -= 0.034) G.step(game, Math.min(dt, 0.034));
+    advance(game, brain, dt);
     if (game.ph !== ph) dirty = true;
     if (beat++ % 2 === 0)
       for (const id of game.seats) {
         const v = viewFor(game, id);
         if (id === me) cb.view(v);
-        else if (game.p[id].on) link.send(id, JSON.stringify(v), ph !== 'lobby' && ph !== 'over');
+        else if (game.p[id].on && !game.p[id].cpu) link.send(id, JSON.stringify(v), ph !== 'lobby' && ph !== 'over');
       }
     if (t - lastPub > X.publish || (dirty && t - lastPub > 150)) publish();
   }
@@ -186,7 +192,7 @@ export function createSession({ T, name, ch, times = {} }) {
     status('moving');
     const from = n,
       ref = last?.ref,
-      line = (last?.seats || []).filter((id) => last.p[id].on && id !== ref);
+      line = (last?.seats || []).filter((id) => last.p[id].on && !last.p[id].cpu && id !== ref);
     let place = line.indexOf(me);
     if (place < 0) place = line.length + Math.random();
     await wait(place * X.turn);

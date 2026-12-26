@@ -1,7 +1,7 @@
 // The rules. `s` is plain data, so a checkpoint is just JSON and any phone can pick the game up.
 import { C, CHARS } from './config.js';
 import { ROOMS, DISGUISES, through, arrive, stride, spots, fit } from './map.js';
-export const VERSION = 1;
+export const VERSION = 2;
 export function newGame(code, owner, seed = 1) {
   return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], flick: {}, trail: [], ev: [], evn: 0 };
 }
@@ -28,6 +28,37 @@ export const cleanName = (n) =>
     .slice(0, 12)
     .trim();
 
+const NEW = { on: true, off: 0, score: 0, gain: 0, caught: 0, alive: false, room: 4, x: 240, y: 180, d: 0, mv: 0, lit: false, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, seq: 0, in: null, ca: 0, cb: 0, h: [] };
+const spare = (s) => CHARS.find((c) => !s.seats.some((i) => s.p[i].ch === c.id))?.id;
+const dress = (p, ch) => Object.assign(p, { ch, name: 'CPU ' + CHARS.find((c) => c.id === ch).short });
+/** People come first: a CPU wearing this character changes into another. */
+function yieldTo(s, ch, other) {
+  const c = s.seats.find((i) => s.p[i].cpu && s.p[i].ch === ch);
+  if (c && other) dress(s.p[c], other);
+}
+/** The host adds a computer player in the lobby. */
+export function addCpu(s, by) {
+  if (s.ph !== 'lobby' || !s.p[by]) return 'no';
+  if (!mayStart(s, by)) return 'owner';
+  if (s.seats.length >= C.maxPlayers) return 'full';
+  let k = 1;
+  while (s.p['cpu' + k]) k++;
+  s.p['cpu' + k] = dress({ ...NEW, h: [], cpu: 1 }, spare(s));
+  s.seats.push('cpu' + k);
+  return null;
+}
+export function dropCpu(s, by, id) {
+  if (s.ph !== 'lobby' || !s.p[by] || !s.p[id]?.cpu) return 'no';
+  if (!mayStart(s, by)) return 'owner';
+  removeSeat(s, id);
+  return null;
+}
+function removeSeat(s, id) {
+  delete s.p[id];
+  s.seats = s.seats.filter((i) => i !== id);
+}
+/** Every person is out and only CPUs are still playing. */
+export const skipping = (s) => s.ph === 'hunt' && s.idle > C.skipAfter;
 /** Add a player, or bring one back. Returns why not, or null. */
 export function join(s, id, { name, ch } = {}) {
   const old = s.p[id];
@@ -37,17 +68,21 @@ export function join(s, id, { name, ch } = {}) {
   }
   name = cleanName(name);
   if (!name) return 'name';
-  if (s.seats.length >= C.maxPlayers) return 'full';
+  const extra = s.ph === 'lobby' && s.seats.length >= C.maxPlayers && s.seats.findLast((i) => s.p[i].cpu);
+  if (s.seats.length >= C.maxPlayers && !extra) return 'full';
   if (s.seats.some((i) => s.p[i].name.toLowerCase() === name.toLowerCase())) return 'name-taken';
+  if (extra) removeSeat(s, extra);
+  if (s.ph === 'lobby') yieldTo(s, ch, spare(s));
   const used = s.seats.map((i) => s.p[i].ch);
   if (used.includes(ch) || !CHARS.some((c) => c.id === ch)) ch = CHARS.find((c) => !used.includes(c.id)).id;
   s.seats.push(id);
-  s.p[id] = { name, ch, on: true, off: 0, score: 0, gain: 0, caught: 0, alive: false, room: 4, x: 240, y: 180, d: 0, mv: 0, lit: false, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, seq: 0, in: null, ca: 0, cb: 0, h: [] };
+  s.p[id] = { ...NEW, name, ch, h: [] };
   if (s.ph !== 'lobby' && s.ph !== 'over') s.order.push(id), s.rounds++; // came late: haunts this round, plays the next
   return null;
 }
 export function choose(s, id, ch) {
   if (s.ph !== 'lobby' || !s.p[id] || !CHARS.some((c) => c.id === ch)) return 'no';
+  yieldTo(s, ch, s.p[id].ch);
   if (s.seats.some((i) => i !== id && s.p[i].ch === ch)) return 'taken';
   s.p[id].ch = ch;
   return null;
@@ -105,7 +140,7 @@ function nextRound(s) {
     return phase(s, 'over');
   }
   s.round++;
-  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, flick: {}, trail: [], pend: [], ev: [], swing: 0 });
+  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, idle: 0, flick: {}, trail: [], pend: [], ev: [], swing: 0 });
   const S = spots(4),
     used = [];
   for (const id of s.seats) {
@@ -231,6 +266,7 @@ export function step(s, dt) {
     if (!living(s).length) return finish(s, 'empty');
     return void (s.pt >= C.headStart && phase(s, 'hunt'));
   }
+  s.idle = s.p[s.mon].cpu && !living(s).some((id) => !s.p[id].cpu) ? (s.idle || 0) + dt : 0;
   if (s.fake) {
     if (s.pop && s.clock >= s.pop) {
       s.fake = null;
@@ -328,7 +364,7 @@ export function checkpoint(s, extra = {}) {
 /** Carry on from another phone's checkpoint. Everybody counts as away until they turn up. */
 export function resume(json, id) {
   const s = JSON.parse(json);
-  for (const i of s.seats) Object.assign(s.p[i], { h: [], in: null, on: i === id, off: s.clock });
+  for (const i of s.seats) Object.assign(s.p[i], { h: [], in: null, on: i === id || !!s.p[i].cpu, off: s.clock });
   s.ref = id;
   delete s.leaving;
   if (active(s) || s.ph === 'score') s.pause = C.resumePause;

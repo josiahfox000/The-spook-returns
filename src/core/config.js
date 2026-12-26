@@ -34,14 +34,15 @@ export const C = {
   perCatch: 100,
   dropGrace: 15,
   resumePause: 3,
+  skipAfter: 4, // once only CPUs are left playing, skip to the end of the round
 };
 export const CHARS = [
-  { id: 'percy', name: 'Percy Thistle', job: 'The Butler' },
-  { id: 'ottilie', name: 'Dame Ottilie', job: 'The Opera Star' },
-  { id: 'brine', name: 'Captain Brine', job: 'The Old Sailor' },
-  { id: 'basil', name: 'Chef Basil', job: 'The Cook' },
-  { id: 'fennel', name: 'Fern Fennel', job: 'The Gardener' },
-  { id: 'quill', name: 'Dr. Quill', job: 'The Doctor' },
-  { id: 'vane', name: 'Rosalind Vane', job: 'The Heiress' },
-  { id: 'mort', name: 'Uncle Mort', job: 'The Freeloader' },
+  { id: 'percy', short: 'Percy', name: 'Percy Thistle', job: 'The Butler' },
+  { id: 'ottilie', short: 'Ottilie', name: 'Dame Ottilie', job: 'The Opera Star' },
+  { id: 'brine', short: 'Brine', name: 'Captain Brine', job: 'The Old Sailor' },
+  { id: 'basil', short: 'Basil', name: 'Chef Basil', job: 'The Cook' },
+  { id: 'fennel', short: 'Fern', name: 'Fern Fennel', job: 'The Gardener' },
+  { id: 'quill', short: 'Quill', name: 'Dr. Quill', job: 'The Doctor' },
+  { id: 'vane', short: 'Vane', name: 'Rosalind Vane', job: 'The Heiress' },
+  { id: 'mort', short: 'Mort', name: 'Uncle Mort', job: 'The Freeloader' },
 ];

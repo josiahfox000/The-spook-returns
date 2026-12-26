@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { C } from '../../src/core/config.js';
 import { doorsOf, DISGUISES, spots, ROOMS } from '../../src/core/map.js';
 import * as G from '../../src/core/sim.js';
+import { advance } from '../../src/core/bot.js';
 import { viewFor } from '../../src/core/view.js';
 const N = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 let q = 1;
@@ -211,4 +212,33 @@ test('handoff at the very end of the score screen does not end the game', () => 
 test('lobby forgets people who left', () => {
   const s = G.newGame('X', 'a'); G.join(s, 'a', { name: 'a' }); G.join(s, 'b', { name: 'b' });
   G.presence(s, 'b', false); run(s, 16); assert.deepEqual(s.seats, ['a']);
+});
+
+test('CPUs: only the host adds them, and people come first', () => {
+  const s = G.newGame('X', 'a'); G.join(s, 'a', { name: 'A', ch: 'percy' }); G.join(s, 'b', { name: 'B' });
+  assert.equal(G.addCpu(s, 'b'), 'owner');
+  for (let i = 0; i < 6; i++) assert.equal(G.addCpu(s, 'a'), null);
+  assert.equal(G.addCpu(s, 'a'), 'full'); assert.equal(new Set(s.seats.map((i) => s.p[i].ch)).size, 8);
+  const theirs = s.p.cpu1.ch; assert.equal(G.choose(s, 'a', theirs), null); assert.equal(s.p.a.ch, theirs); assert.equal(s.p.cpu1.ch, 'percy'); assert.equal(s.p.cpu1.name, 'CPU Percy');
+  assert.equal(G.join(s, 'c', { name: 'C', ch: 'percy' }), null); assert.equal(s.p.c.ch, 'percy');
+  assert.equal(s.seats.length, 8); assert.equal(s.p.cpu6, undefined); assert.equal(new Set(s.seats.map((i) => s.p[i].ch)).size, 8);
+  assert.equal(G.dropCpu(s, 'b', 'cpu2'), 'owner'); assert.equal(G.dropCpu(s, 'a', 'b'), 'no'); assert.equal(G.dropCpu(s, 'a', 'cpu2'), null); assert.equal(s.seats.length, 7);
+});
+test('one person and two CPUs play a whole game, and nobody watches CPUs for long', () => {
+  for (let g = 0; g < 6; g++) {
+    const s = G.newGame('X', 'a', g + 1), brain = {}, mons = new Set(); let watch = 0, moved = 0, t = 0;
+    G.join(s, 'a', { name: 'A' }); G.addCpu(s, 'a'); assert.equal(G.start(s, 'a'), 'few'); G.addCpu(s, 'a'); assert.equal(G.start(s, 'a'), null);
+    while (s.ph !== 'over') {
+      const x = s.p.cpu1.x; advance(s, brain, 1 / 30); if (s.p.cpu1.x !== x) moved++; if (s.mon) mons.add(s.mon);
+      if (s.ph === 'hunt' && s.mon !== 'a' && !s.p.a.alive) watch++; else watch = 0;
+      assert.ok(watch < 30 * 8, 'skips ahead'); assert.ok(t++ < 30 * 800);
+    }
+    assert.equal(mons.size, 3); assert.equal(s.round, 3); assert.ok(moved > 300);
+  }
+});
+test('a new referee keeps the CPUs playing', () => {
+  const s = G.newGame('X', 'a', 4); for (const i of 'ab') G.join(s, i, { name: i }); G.addCpu(s, 'a'); G.addCpu(s, 'a'); G.start(s, 'a');
+  const b = {}; for (let i = 0; i < 300; i++) advance(s, b, 1 / 30);
+  const r = G.resume(G.checkpoint(s), 'b'); assert.ok(r.p.cpu1.on && r.p.cpu2.on && !r.p.a.on);
+  const at = r.p.cpu1.x + r.p.cpu2.x + r.p.cpu1.y; const b2 = {}; for (let i = 0; i < 300; i++) advance(r, b2, 1 / 30); assert.notEqual(r.p.cpu1.x + r.p.cpu2.x + r.p.cpu1.y, at);
 });

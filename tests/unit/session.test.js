@@ -1,5 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { VERSION } from '../../src/core/sim.js';
 import { memoryHub } from '../../src/net/hub.js';
 import { createSession, lookup, roomKey } from '../../src/net/session.js';
 const times = { silent: 600, turn: 400, away: 900, publish: 150, gap: 600 };
@@ -74,7 +75,7 @@ test('referee reloads the page and keeps the game', async () => {
 });
 test('typing a code: unknown, old, or after handoffs', async () => {
   const { hub, P } = await table(3); assert.equal(await lookup(hub.phone('q'), 'ZZZZ'), 'nogame');
-  hub.store.set(roomKey('OLDD', 1) + '/host', 'x'); hub.store.set(roomKey('OLDD', 1) + '/public', JSON.stringify({ v: 1, at: 5 })); assert.equal(await lookup(hub.phone('q'), 'OLDD'), 'ended');
+  hub.store.set(roomKey('OLDD', 1) + '/host', 'x'); hub.store.set(roomKey('OLDD', 1) + '/public', JSON.stringify({ v: VERSION, at: 5 })); assert.equal(await lookup(hub.phone('q'), 'OLDD'), 'ended');
   P[0].die(); await until(() => P[1].ref, 'moved'); const z = await phone(hub, 'z', P[0].code); assert.equal(z.n, 2); await until(() => P[1].room.p.z, 'in');
 });
 test('phones that just sit in the lobby stay online', async () => {
@@ -97,4 +98,9 @@ test('a hidden phone goes away and never referees', async () => {
   const { P } = await table(3); clearInterval(P[1].beat); P[1].sleep(true); await zz(1800); assert.equal(P[0].room.p.b.on, false);
   P[0].sleep(true); await until(() => P[2].ref, 'the visible one', 4000); assert.equal(P[2].n, 2); assert.ok(!P[1].ref);
   P[1].sleep(false); P[1].beat = setInterval(() => 0, 1e6); await until(() => P[1].n === 2 && P[2].room.p.b.on, 'welcome back');
+});
+test('CPUs are never asked to referee', async () => {
+  const hub = memoryHub(), a = await phone(hub, 'a'); a.send({ t: 'cpu' }); a.send({ t: 'cpu' }); const b = await phone(hub, 'b', a.code);
+  await until(() => a.room.p.b?.on, 'in'); a.send({ t: 'start' }); await until(() => b.v?.ph === 'reveal', 'started'); const t = Date.now(); a.die();
+  await until(() => b.ref, 'b takes it', 3000); assert.ok(Date.now() - t < 1500, 'no waiting on CPUs'); assert.ok(b.room.p.cpu1.on);
 });

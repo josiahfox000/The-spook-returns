@@ -5,7 +5,8 @@ A scary party game for 3 to 8 people (best with 6 to 8). Everybody plays on thei
 ## Playing
 1. Open the game's website, type your name and tap **New game**.
 2. Send the link, show the QR code, or read out the 4-letter code.
-3. Once at least 3 people are in, tap **Start the night** and turn your phones sideways.
+3. Short on people? Tap **Add a CPU**. One person and two CPUs is enough.
+4. Once at least 3 players are in, tap **Start the night** and turn your phones sideways.
 
 Everybody is the Spook once. Survivors get 10 points for every 10 seconds plus 50 at sunrise. The Spook gets 100 per catch. If the host's phone locks or leaves, another phone takes over.
 

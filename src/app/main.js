@@ -202,9 +202,10 @@ function lobby() {
     boss = r.owner === S.me || !r.p[r.owner]?.on;
   $('#lcode').textContent = S.code;
   if (qrFor !== S.code) (qrFor = S.code), QR.toCanvas($('#qr'), link(), { margin: 1, width: 168, color: { dark: '#0a070c', light: '#efe6d2' } }).catch(() => {});
-  $('#people').innerHTML = r.seats.map((i) => `<li class="${r.p[i].on ? '' : 'off'}">${pic(r.p[i].ch + '_f0', 1)}<b>${esc(r.p[i].name)}</b>${i === r.owner ? '<small>host</small>' : ''}</li>`).join('');
+  $('#people').innerHTML = r.seats.map((i) => `<li class="${r.p[i].on ? '' : 'off'}">${pic(r.p[i].ch + '_f0', 1)}<b>${esc(r.p[i].name)}</b>${i === r.owner ? '<small>host</small>' : ''}${boss && r.p[i].cpu ? `<button data-cpu="${i}" aria-label="Remove ${esc(r.p[i].name)}">&times;</button>` : ''}</li>`).join('');
+  $('#cpu').hidden = !boss || r.seats.length >= 8;
   $('#count').textContent = `${on} of 8 here`;
-  const taken = Object.fromEntries(r.seats.map((i) => [r.p[i].ch, i]));
+  const taken = Object.fromEntries(r.seats.filter((i) => !r.p[i].cpu).map((i) => [r.p[i].ch, i]));
   document.querySelectorAll('#chars button').forEach((b) => {
     const by = taken[b.dataset.ch];
     b.classList.toggle('mine', by === S.me);
@@ -224,6 +225,14 @@ $('#chars').onclick = (e) => {
   store.set('ch', b.dataset.ch);
   play('click', 0.6);
   S.send({ t: 'ch', ch: b.dataset.ch });
+};
+$('#cpu').onclick = () => {
+  play('click', 0.6);
+  S?.send({ t: 'cpu' });
+};
+$('#people').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (b) S?.send({ t: 'nocpu', id: b.dataset.cpu });
 };
 $('#start').onclick = () => {
   unlock();

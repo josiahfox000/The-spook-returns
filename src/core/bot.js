@@ -1,6 +1,7 @@
-// Stand-in players for tuning and tests. They only know what a phone would be shown.
+// The CPU players, also used for tuning and tests. They only know what a phone would be shown.
 import { FLOOR, doorsOf, move, spots, DISGUISES } from './map.js';
 import { viewFor } from './view.js';
+import { step, input, skipping } from './sim.js';
 const G = 8,
   NX = Math.floor((FLOOR.x1 - FLOOR.x0) / G) + 1,
   NY = Math.floor((FLOOR.y1 - FLOOR.y0) / G) + 1;
@@ -86,4 +87,14 @@ export function botInput(s, id, mem, rnd = Math.random) {
   }
   const l = Math.hypot(...d) || 1;
   return [(mem.seq = Math.max(mem.seq || 0, p.seq) + 1), (d[0] / l).toFixed(2), (d[1] / l).toFixed(2), mem.a, mem.b, mem.k].join('|');
+}
+/** Move the whole game on by dt, CPUs included. `brain` is a plain object the referee keeps; a new referee can start with an empty one. */
+export function advance(s, brain, dt) {
+  const one = (d) => {
+    brain.n = (brain.n || 0) + 1;
+    if (brain.n % 4 === 0) for (const id of s.seats) if (s.p[id].cpu) input(s, id, botInput(s, id, (brain[id] ??= {})));
+    step(s, d);
+  };
+  for (; dt > 0; dt -= 0.034) one(Math.min(dt, 0.034));
+  for (let i = 0; i < 120 && skipping(s); i++) one(0.033);
 }

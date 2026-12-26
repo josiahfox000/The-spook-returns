@@ -1,7 +1,7 @@
 // What one phone is allowed to see right now. Kept small: it goes out 15 times a second.
 import { C } from './config.js';
 import { doorsOf } from './map.js';
-import { isGhost, living } from './sim.js';
+import { isGhost, living, skipping } from './sim.js';
 const R = (n) => Math.round(n * 10) / 10;
 export function viewFor(s, id) {
   const me = s.p[id];
@@ -10,6 +10,7 @@ export function viewFor(s, id) {
     ghost = isGhost(s, id);
   const v = { c: +s.clock.toFixed(3), ph: s.ph, pt: R(s.pt), role: mon ? 'mon' : ghost ? 'ghost' : 'live', left: living(s).length, seq: me.seq };
   if (s.pause > 0) v.pause = R(s.pause);
+  if (skipping(s)) v.skip = 1;
   v.ev = s.ev.filter((e) => !e.to || e.to === id).map(({ at, to, ...e }) => e);
   if (s.ph !== 'head' && s.ph !== 'hunt' && s.ph !== 'reveal') return v;
   v.me = [me.room, R(me.x), R(me.y), me.d, me.mv];
