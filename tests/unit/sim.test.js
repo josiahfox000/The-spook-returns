@@ -1,0 +1,205 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { C } from '../../src/core/config.js';
+import { doorsOf, DISGUISES, spots, ROOMS } from '../../src/core/map.js';
+import * as G from '../../src/core/sim.js';
+import { viewFor } from '../../src/core/view.js';
+const N = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+let q = 1;
+const act = (s, id, o = {}) => {
+  const p = s.p[id];
+  G.input(s, id, [p.seq + 1, o.x || 0, o.y || 0, p.ca + (o.a || 0), p.cb + (o.b || 0), o.k ?? 0].join('|'));
+};
+const run = (s, t) => { for (let i = Math.round(t * 30); i > 0; i--) G.step(s, 1 / 30); };
+function game(n = 4, ph = 'hunt') {
+  const s = G.newGame('ABCD', 'a', q++);
+  for (const id of N.slice(0, n)) assert.equal(G.join(s, id, { name: 'P' + id }), null);
+  assert.equal(G.start(s, 'a'), null);
+  if (ph !== 'reveal') run(s, C.reveal + 0.05);
+  if (ph === 'hunt') { run(s, C.headStart); assert.equal(s.ph, 'hunt'); part(s); }
+  return s;
+}
+const prey = (s) => G.living(s);
+const put = (s, id, room, x, y) => Object.assign(s.p[id], { room, x, y, h: [], safe: 0 });
+function part(s) { // everyone far from the monster
+  put(s, s.mon, 0, 240, 170);
+  prey(s).forEach((id, i) => put(s, id, 8, 60 + i * 20, 190));
+}
+test('three to eight players, one of each name and character', () => {
+  const s = G.newGame('X', 'a');
+  assert.equal(G.join(s, 'a', { name: ' Jo ', ch: 'percy' }), null);
+  assert.equal(s.p.a.name, 'Jo');
+  assert.equal(G.join(s, 'b', { name: 'jo' }), 'name-taken');
+  assert.equal(G.join(s, 'b', { name: 'Bo', ch: 'percy' }), 'taken');
+  assert.equal(G.join(s, 'b', { name: '  ' }), 'name');
+  assert.equal(G.join(s, 'b', { name: 'Bo', ch: 'mort' }), null);
+  assert.equal(G.choose(s, 'b', 'percy'), 'taken');
+  assert.equal(G.start(s, 'a'), 'few');
+  G.join(s, 'c', { name: 'Cy' });
+  assert.equal(G.start(s, 'b'), 'owner');
+  G.presence(s, 'a', false);
+  assert.equal(G.start(s, 'b'), 'few');
+  for (const id of 'defgh') G.join(s, id, { name: id });
+  assert.equal(G.join(s, 'z', { name: 'z' }), 'full');
+  assert.equal(new Set(s.seats.map((i) => s.p[i].ch)).size, 8);
+  assert.equal(G.start(s, 'b'), null, 'anyone may start once the owner is gone');
+});
+test('everyone is the monster exactly once, then the game ends', () => {
+  const s = game(5, 'reveal'), mons = [];
+  while (s.ph !== 'over') { if (s.ph === 'reveal' && mons.length < s.round) mons.push(s.mon); G.step(s, 0.1); }
+  assert.deepEqual([...mons].sort(), N.slice(0, 5));
+  assert.equal(s.round, 5);
+  assert.equal(G.again(s, 'b'), null);
+  assert.equal(s.ph, 'lobby');
+});
+test('the monster waits out the head start; players do not', () => {
+  const s = game(4, 'head'), m = { ...s.p[s.mon] }, id = prey(s)[0], x = s.p[id].x;
+  act(s, s.mon, { x: 1 }); act(s, id, { x: x > 240 ? -1 : 1 }); run(s, 1);
+  assert.equal(s.p[s.mon].x, m.x);
+  assert.ok(s.p[id].x !== x || s.p[id].room !== 4);
+  assert.equal(viewFor(s, id).mon, undefined);
+});
+test('monster is 15% faster', () => {
+  const s = game(), id = prey(s)[0];
+  put(s, id, 5, 100, 140); put(s, s.mon, 3, 220, 170); const a = 100, b = 220;
+  act(s, id, { x: 1 }); act(s, s.mon, { x: 1 }); run(s, 1);
+  assert.ok(Math.abs((s.p[s.mon].x - b) / (s.p[id].x - a) - 1.15) < 0.01);
+});
+test('a touch catches, scores 100, and holds the monster for 2 seconds', () => {
+  const s = game(), [id, id2] = prey(s);
+  put(s, id, 0, 246, 170); run(s, 0.2);
+  assert.equal(s.p[id].alive, false);
+  assert.equal(s.p[s.mon].score, 100);
+  assert.ok(viewFor(s, id2).ev.some((e) => e.k === 'caught'));
+  put(s, id2, 0, 246, 170); act(s, s.mon, { x: 1 }); run(s, 1.6);
+  assert.equal(s.p[id2].alive, true); assert.equal(s.p[s.mon].x, 240);
+  run(s, 0.6); assert.equal(s.p[id2].alive, false);
+});
+test('out of reach is out of reach, and a brush of one frame does not count', () => {
+  const s = game(), id = prey(s)[0];
+  put(s, id, 0, 260, 170); run(s, 0.5); assert.ok(s.p[id].alive);
+  put(s, id, 0, 246, 170); run(s, 1 / 30); assert.ok(s.p[id].alive);
+  put(s, id, 1, 246, 170); run(s, 0.5); assert.ok(s.p[id].alive, 'next room');
+});
+test('door: safe 1 s, not renewed for 5 s after, no going back for 3 s', () => {
+  const s = game(), id = prey(s)[0], p = s.p[id];
+  put(s, id, 0, 440, 150); act(s, id, { x: 1 }); run(s, 0.2);
+  assert.equal(p.room, 1); act(s, id, {});
+  const t = s.clock; assert.ok(Math.abs(p.safe - t) <= 1.01 && p.safe > t + 0.8);
+  put(s, s.mon, 1, p.x, p.y); run(s, 0.6); assert.ok(p.alive); run(s, 0.6); assert.ok(!p.alive);
+  const s2 = game(), i2 = prey(s2)[0], p2 = s2.p[i2];
+  put(s2, i2, 0, 440, 150); act(s2, i2, { x: 1 }); run(s2, 0.2); act(s2, i2, { x: -1 }); run(s2, 2);
+  assert.equal(p2.room, 1, 'cannot go straight back'); run(s2, 1.5); assert.equal(p2.room, 0);
+  assert.ok(p2.safe < s2.clock, 'and the return is not protected');
+});
+test('secret passage joins library and dining room', () => {
+  const s = game(), id = prey(s)[0], t = ROOMS[0].trap;
+  put(s, id, 0, t.x + 12, t.y); act(s, id, { x: -1 }); run(s, 0.3);
+  assert.equal(s.p[id].room, 8);
+});
+test('battery: 45 s lit, 90 s dark, zero only turns the light off', () => {
+  const s = game(), [a, b] = prey(s);
+  s.batts = []; s.p[a].bat = s.p[b].bat = 1; s.p[a].lit = true; s.p[b].lit = false;
+  run(s, 44.5); assert.ok(s.p[a].lit); assert.ok(Math.abs(s.p[b].bat - (1 - 44.5 / 90)) < 0.01);
+  run(s, 1); assert.equal(s.p[a].lit, false); assert.equal(s.p[a].bat, 0);
+  act(s, a, { a: 1 }); assert.equal(s.p[a].lit, false);
+  const x = s.p[a].x; act(s, a, { x: 1 }); run(s, 0.5); assert.ok(s.p[a].x - x > 35, 'no slowdown');
+});
+test('pickup adds half, relights a dead light, and comes back in another room after 10 s', () => {
+  const s = game(), a = prey(s)[0], sp = spots(3)[5];
+  assert.equal(s.batts.length, 5); s.batts[0] = { room: 3, ...sp };
+  s.p[a].bat = 0; s.p[a].lit = false; put(s, a, 3, sp.x, sp.y); act(s, a, {}); run(s, 0.1);
+  assert.ok(Math.abs(s.p[a].bat - 0.5) < 0.01); assert.ok(s.p[a].lit); assert.equal(s.batts.length, 4);
+  run(s, 9.5); assert.equal(s.batts.length, 4); run(s, 1); assert.equal(s.batts.length, 5);
+  assert.notEqual(s.batts[4].room, 3);
+});
+test('sniff shows 15 s of footprints in this room for 5 s, then a 20 s wait', () => {
+  const s = game(), a = prey(s)[0];
+  put(s, a, 0, 300, 180); act(s, a, { x: -1 }); run(s, 1); put(s, a, 8, 60, 190); act(s, a, {});
+  act(s, s.mon, { a: 1 }); let v = viewFor(s, s.mon);
+  assert.ok(v.sniff.length >= 3); assert.ok(Math.abs(Math.abs(v.sniff[0][2]) - Math.PI) < 0.02);
+  run(s, 5.1); assert.equal(viewFor(s, s.mon).sniff, undefined);
+  act(s, s.mon, { a: 1 }); assert.equal(viewFor(s, s.mon).sniff, undefined);
+  run(s, 20); act(s, s.mon, { a: 1 }); v = viewFor(s, s.mon); assert.equal(v.sniff.length, 0, 'old prints are gone');
+});
+test('disguise: still, harmless, 30 s, pops in a third of a second, 15 s wait', () => {
+  const s = game(), a = prey(s)[0], m = s.p[s.mon];
+  act(s, s.mon, { b: 1, k: DISGUISES.indexOf('clock') });
+  assert.equal(s.fake.k, 'clock'); const x = m.x;
+  put(s, a, 0, m.x + 11, m.y); act(s, s.mon, { x: 1 }); run(s, 1);
+  assert.equal(m.x, x); assert.ok(s.p[a].alive);
+  act(s, s.mon, { b: 1 }); run(s, 0.25); assert.ok(s.fake && s.p[a].alive); run(s, 0.4);
+  assert.equal(s.fake, null); assert.ok(!s.p[a].alive);
+  act(s, s.mon, { b: 1 }); assert.equal(s.fake, null); run(s, 15);
+  act(s, s.mon, { b: 1, k: 0 }); assert.ok(s.fake); run(s, 29.5); assert.ok(s.fake); run(s, 0.6); assert.equal(s.fake, null);
+});
+test('a disguise gives nothing away: solid, silent, plain to players and ghosts', () => {
+  const s = game(), [a, g] = prey(s);
+  G.presence(s, g, true); s.p[g].alive = false;
+  put(s, a, 0, 280, 170); put(s, g, 0, 280, 170); run(s, 0.05);
+  assert.equal(viewFor(s, a).near, 2); assert.ok(viewFor(s, a).mon);
+  act(s, s.mon, { b: 1, k: 1 });
+  for (const id of [a, g]) { const v = viewFor(s, id); assert.equal(v.mon, undefined); assert.ok(!v.near); assert.equal(v.fake[0], 'armchair'); assert.equal(v.hid, undefined); assert.equal(v.pop, undefined); }
+  act(s, a, { x: -1 }); run(s, 1); assert.ok(s.p[a].x > s.fake.x + 20, 'cannot walk through it');
+});
+test('no disguise on top of a person', () => {
+  const s = game(), a = prey(s)[0]; put(s, a, 0, 262, 170);
+  act(s, s.mon, { b: 1, k: 1 });
+  if (s.fake) assert.ok(Math.abs(s.fake.x - 262) >= 26 || s.fake.y < 167 || s.fake.y - 14 > 173);
+});
+test('ghosts drift through walls and share one 10 s wait', () => {
+  const s = game(), [g, b] = prey(s);
+  s.p[g].alive = false; put(s, g, 8, 30, 150); act(s, g, { x: -1, a: 1 }); assert.ok(s.flick[8]);
+  put(s, b, 8, 200, 190); assert.equal(viewFor(s, b).flick, 1); assert.ok(!viewFor(s, b).who.some((w) => w[0] === s.seats.indexOf(g)), 'ghost unseen');
+  act(s, g, { x: -1, b: 1 }); assert.ok(!s.ev.some((e) => e.k === 'knock'));
+  run(s, 2.1); assert.equal(viewFor(s, b).flick, undefined); assert.equal(s.p[g].room, 7);
+  run(s, 8); act(s, g, { b: 1 }); assert.ok(viewFor(s, s.mon).ev.some((e) => e.k === 'knock'));
+});
+test('scoring: 10 per full 10 s, 50 at sunrise', () => {
+  const s = game(3), [a, b] = prey(s); s.pt = 34.5;
+  put(s, a, 0, 246, 170); run(s, 0.2); assert.equal(s.p[a].score, 30);
+  s.pt = 179.9; run(s, 0.2); assert.equal(s.ph, 'score'); assert.equal(s.note, 'sunrise'); assert.equal(s.p[b].score, 230);
+});
+test('a round ends early when all are caught', () => {
+  const s = game(3); for (const id of prey(s)) { put(s, id, 0, s.p[s.mon].x + 5, 170); run(s, 2.3); }
+  assert.equal(s.ph, 'score'); assert.equal(s.note, 'all'); run(s, C.score + 0.1); assert.equal(s.ph, 'reveal');
+});
+test('player drop: 15 s to come back, then a ghost', () => {
+  const s = game(), [a, b] = prey(s);
+  G.presence(s, a, false); run(s, 14); assert.ok(s.p[a].alive); const x = s.p[a].x;
+  G.join(s, a, { name: 'whatever' }); assert.ok(s.p[a].alive && s.p[a].x === x);
+  G.presence(s, b, false); run(s, 15.2); assert.ok(!s.p[b].alive); G.presence(s, b, true); assert.equal(viewFor(s, b).role, 'ghost');
+});
+test('monster drop: cancelled, no points, one more turn, then skipped', () => {
+  const s = game(4), m = s.mon, a = prey(s)[0]; s.pt = 50;
+  put(s, a, 0, 246, 170); run(s, 0.2); assert.equal(s.p[m].score, 100);
+  G.presence(s, m, false); run(s, 15.2);
+  assert.equal(s.note, 'cancelled'); assert.ok(s.seats.every((i) => s.p[i].score === 0)); assert.equal(s.order.at(-1), m);
+  const mons = []; while (s.ph !== 'over') { if (s.ph === 'reveal') mons.push(s.mon); G.step(s, 0.1); }
+  assert.ok(!mons.includes(m)); assert.equal(new Set(mons).size, 3); assert.equal(s.round, s.rounds);
+});
+test('latecomer haunts now and gets a turn', () => {
+  const s = game(4); assert.equal(G.join(s, 'z', { name: 'Zed' }), null);
+  assert.equal(viewFor(s, 'z').role, 'ghost'); assert.equal(s.order.at(-1), 'z'); assert.equal(s.rounds, 5);
+});
+test('checkpoint and resume carry everything over', () => {
+  const s = game(5), a = prey(s)[0]; run(s, 7); act(s, s.mon, { b: 1, k: 2 }); s.p[a].score = 40;
+  const json = G.checkpoint(s); assert.ok(json.length < 6000, String(json.length));
+  const r = G.resume(json, a);
+  assert.equal(r.ref, a); assert.deepEqual(r.fake, s.fake); assert.deepEqual(r.order, s.order); assert.equal(r.p[a].score, 40);
+  assert.ok(Math.abs(r.p[a].x - s.p[a].x) < 0.1); const pt = r.pt; run(r, 2.9); assert.equal(r.pt, pt);
+  for (const i of r.seats) G.presence(r, i, true); run(r, 1); assert.ok(r.pt > pt + 0.8); assert.equal(r.mon, s.mon);
+});
+test('stale, silly and hostile input is ignored', () => {
+  const s = game(), a = prey(s)[0], p = s.p[a];
+  act(s, a, { x: 1 }); const seq = p.seq;
+  for (const bad of ['', 'x', '1|2', `${seq}|0|0|0|0|0`, `${seq + 1}|NaN|0|0|0|0`, `${seq + 1}|Infinity|0|0|0|0`, null, 5, 'z'.repeat(999)]) G.input(s, a, bad);
+  assert.deepEqual(p.in, [1, 0]);
+  G.input(s, a, `${seq + 1}|900|0|0|0|0`); assert.deepEqual(p.in, [1, 0], 'no speed hack');
+  G.input(s, a, `${seq + 2}|0|0|999999|0|0`); run(s, 0.1); assert.ok(p.alive);
+  G.input(s, 'nobody', '1|0|0|0|0|0');
+});
+test('lobby forgets people who left', () => {
+  const s = G.newGame('X', 'a'); G.join(s, 'a', { name: 'a' }); G.join(s, 'b', { name: 'b' });
+  G.presence(s, 'b', false); run(s, 16); assert.deepEqual(s.seats, ['a']);
+});

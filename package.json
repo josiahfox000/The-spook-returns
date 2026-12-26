@@ -1,0 +1,16 @@
+{
+  "name": "the-spook-returns",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/unit/*.test.js",
+    "e2e": "node build.mjs && node --test tests/e2e/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource/jersey-10": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.1",
+    "qrcode": "^1.5.4"
+  }
+}

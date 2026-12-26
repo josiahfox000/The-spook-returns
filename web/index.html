@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>The Spook Returns</title>
+<meta name="description" content="A scary party game for 3 to 8 phones. One of you is the Spook.">
+<meta name="theme-color" content="#0a070c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="The Spook Returns">
+<meta property="og:description" content="One of you is the Spook. Survive until sunrise.">
+<meta property="og:image" content="https://josiahfox000.github.io/the-spook-returns/art/share.png">
+<link rel="icon" href="art/icon.png"><link rel="apple-touch-icon" href="art/icon.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=dev">
+</head>
+<body>
+<main id="home" class="screen">
+  <div class="poster"><h1>The Spook<br>Returns</h1></div>
+  <form onsubmit="return false">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+    <div class="either">
+      <button id="new" type="button" class="big">New game</button>
+      <div class="joinrow"><input id="code" aria-label="Game code" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button id="join" type="button" class="big">Join</button></div>
+    </div>
+  </form>
+  <button class="how quiet">How to play and settings</button>
+</main>
+<main id="lobby" class="screen" hidden>
+  <header><button class="leave quiet">Leave</button><button class="how quiet">How to play</button></header>
+  <section class="invite"><canvas id="qr" width="168" height="168"></canvas><div><p>Game code</p><strong id="lcode"></strong><button id="share">Send the link</button></div></section>
+  <section><h2>Who are you?</h2><div id="chars"></div><p id="charname"></p></section>
+  <section><h2 id="count"></h2><ul id="people"></ul></section>
+  <footer><button id="start" class="big"></button><p id="waiting">Waiting for the host to start. Turn your phone sideways when it begins.</p></footer>
+</main>
+<main id="score" class="screen" hidden>
+  <h1 id="shead"></h1><p id="ssub"></p><ol id="list"></ol><p id="snext"></p>
+  <div id="sbtns"><button id="again" class="big">Play again</button><button class="leave quiet">Leave</button></div>
+</main>
+<div id="stage" hidden>
+  <canvas id="view"></canvas>
+  <div id="edge"></div>
+  <div id="bat"><div id="batfill"></div></div><div id="role" hidden></div>
+  <div id="top"><b id="clock"></b><span id="clockwhat"></span></div>
+  <div id="alive"></div>
+  <div id="where"></div><div id="cap" role="status"></div><div id="hid" hidden></div>
+  <div id="stick"><div id="nub"></div></div>
+  <div id="picks" hidden></div>
+  <button id="b" class="act" hidden></button><button id="a" class="act"></button>
+  <div id="sleep" hidden><p>They're running. Listen to them scatter.</p><b id="sleepn"></b></div>
+  <div id="card" hidden><h2 id="cardhead"></h2><p id="cardtext"></p></div>
+  <div id="wait" hidden></div>
+  <div id="scare" class="off"><img src="art/face.png" alt=""></div>
+</div>
+<dialog id="help">
+  <h2>How to play</h2>
+  <p>Everybody is the Spook for one round. The rest try to live until sunrise, 3 minutes away.</p>
+  <h3>Players</h3>
+  <p>Left thumb walks. The button turns your flashlight on and off. It's always draining, slower when it's off, so grab the glowing green batteries. Footsteps mean the Spook is close. Trapdoors lead to the far corner of the mansion.</p>
+  <h3>The Spook</h3>
+  <p>Touch somebody to catch them. Sniff shows fresh footprints. Hide As turns you into furniture for up to 30 seconds. You can't move or catch until you pop out.</p>
+  <h3>Ghosts</h3>
+  <p>Caught? Float through the walls, flicker the lights, and knock on things.</p>
+  <h3>Points</h3>
+  <p>10 for every 10 seconds alive, 50 more for reaching sunrise, 100 for each catch.</p>
+  <h3>Settings</h3>
+  <label class="tick"><input type="checkbox" id="soft"> Softer jump scares</label>
+  <label class="tick"><input type="checkbox" id="mute"> Mute</label>
+  <button id="helpx" class="big">Done</button>
+</dialog>
+<div id="net" hidden></div><div id="toast" role="alert" hidden></div>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="main.js?v=dev"></script>
+</body>
+</html>

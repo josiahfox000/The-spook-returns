@@ -1,0 +1,335 @@
+// The rules. `s` is plain data, so a checkpoint is just JSON and any phone can pick the game up.
+import { C, CHARS } from './config.js';
+import { ROOMS, DISGUISES, doorAt, arrive, move, spots, fit } from './map.js';
+export const VERSION = 1;
+export function newGame(code, owner, seed = 1) {
+  return { v: VERSION, code, owner, ref: owner, rng: seed >>> 0 || 1, clock: 0, ph: 'lobby', pt: 0, pause: 0, seats: [], p: {}, order: [], defer: {}, round: 0, rounds: 0, mon: null, note: '', fake: null, pop: 0, batts: [], pend: [], flick: {}, trail: [], ev: [], evn: 0 };
+}
+function rnd(s) {
+  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
+  let t = s.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const pick = (s, a) => a[Math.floor(rnd(s) * a.length)];
+const emit = (s, k, o = {}) => s.ev.push({ n: ++s.evn, at: s.clock, k, ...o });
+const active = (s) => s.ph === 'reveal' || s.ph === 'head' || s.ph === 'hunt';
+export const online = (s) => s.seats.filter((id) => s.p[id].on);
+export const living = (s) => s.seats.filter((id) => s.p[id].alive && id !== s.mon);
+export const isGhost = (s, id) => id !== s.mon && !s.p[id].alive;
+export const cleanName = (n) =>
+  String(n ?? '')
+    .replace(/[\u0000-\u001f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 12)
+    .trim();
+
+/** Add a player, or bring one back. Returns why not, or null. */
+export function join(s, id, { name, ch } = {}) {
+  const old = s.p[id];
+  if (old) {
+    presence(s, id, true);
+    return ch && ch !== old.ch ? choose(s, id, ch) : null;
+  }
+  name = cleanName(name);
+  if (!name) return 'name';
+  if (s.seats.length >= C.maxPlayers) return 'full';
+  if (s.seats.some((i) => s.p[i].name.toLowerCase() === name.toLowerCase())) return 'name-taken';
+  const used = s.seats.map((i) => s.p[i].ch);
+  if (ch && used.includes(ch)) return 'taken';
+  if (!CHARS.some((c) => c.id === ch)) ch = CHARS.find((c) => !used.includes(c.id)).id;
+  s.seats.push(id);
+  s.p[id] = { name, ch, on: true, off: 0, score: 0, gain: 0, caught: 0, alive: false, room: 4, x: 240, y: 180, d: 0, mv: 0, lit: false, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, seq: 0, in: null, ca: 0, cb: 0, h: [] };
+  if (s.ph !== 'lobby' && s.ph !== 'over') s.order.push(id), s.rounds++; // came late: haunts this round, plays the next
+  return null;
+}
+export function choose(s, id, ch) {
+  if (s.ph !== 'lobby' || !s.p[id] || !CHARS.some((c) => c.id === ch)) return 'no';
+  if (s.seats.some((i) => i !== id && s.p[i].ch === ch)) return 'taken';
+  s.p[id].ch = ch;
+  return null;
+}
+export function presence(s, id, on) {
+  const p = s.p[id];
+  if (!p || p.on === on) return;
+  p.on = on;
+  p.off = s.clock;
+  if (!on) p.in = null;
+}
+const mayStart = (s, id) => id === s.owner || !s.p[s.owner]?.on;
+/** Begin a game. Returns why not, or null. */
+export function start(s, id) {
+  if (s.ph !== 'lobby' || !s.p[id]) return 'no';
+  if (!mayStart(s, id)) return 'owner';
+  const on = online(s);
+  if (on.length < C.minPlayers) return 'few';
+  for (const i of s.seats) s.p[i].score = s.p[i].caught = s.p[i].gain = 0;
+  s.order = [...on];
+  for (let i = s.order.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd(s) * (i + 1));
+    [s.order[i], s.order[j]] = [s.order[j], s.order[i]];
+  }
+  s.defer = {};
+  s.round = 0;
+  s.rounds = s.order.length;
+  nextRound(s);
+  return null;
+}
+export function again(s, id) {
+  if (s.ph !== 'over' || !s.p[id]) return 'no';
+  phase(s, 'lobby');
+  s.mon = null;
+  return null;
+}
+function phase(s, ph) {
+  s.ph = ph;
+  s.pt = 0;
+}
+function nextRound(s) {
+  s.mon = null;
+  s.note = '';
+  while (s.order.length) {
+    const id = s.order.shift();
+    if (s.p[id]?.on) {
+      s.mon = id;
+      break;
+    }
+    if (s.p[id] && !s.defer[id] && s.order.some((o) => s.p[o]?.on)) (s.defer[id] = 1), s.order.push(id);
+    else s.rounds--;
+  }
+  if (!s.mon || online(s).length < 2) {
+    s.mon = null;
+    return phase(s, 'over');
+  }
+  s.round++;
+  Object.assign(s, { fake: null, pop: 0, hideAt: 0, hideOk: 0, sniffAt: -99, sniffOk: 0, stun: 0, flick: {}, trail: [], pend: [], ev: [], swing: 0 });
+  const S = spots(4),
+    used = [];
+  for (const id of s.seats) {
+    const p = s.p[id];
+    p.gain = 0;
+    p.caught = 0;
+    p.alive = p.on;
+    let at = { x: 240, y: 170 };
+    if (id !== s.mon)
+      for (let n = 0; n < 40; n++) {
+        at = pick(s, S);
+        if (used.every((u) => Math.hypot(u.x - at.x, u.y - at.y) > 28)) break;
+      }
+    used.push(at);
+    Object.assign(p, { room: 4, x: at.x, y: at.y, d: Math.PI / 2, mv: 0, lit: p.on && id !== s.mon, bat: 1, safe: 0, safeOk: 0, noBack: null, wait: 0, h: [] });
+  }
+  s.batts = [];
+  const rooms = ROOMS.map((_, i) => i).filter((i) => i !== 4);
+  for (let i = 0; i < C.batteries; i++) addBattery(s, rooms.splice(Math.floor(rnd(s) * rooms.length), 1)[0]);
+  phase(s, 'reveal');
+}
+const addBattery = (s, room) => s.batts.push({ room, ...pick(s, spots(room)) });
+
+/** Controls from one phone: "seq|ax|ay|taps A|taps B|disguise". Taps are running counts, so a lost packet loses nothing. */
+export function input(s, id, str) {
+  const p = s.p[id];
+  if (!p || typeof str !== 'string' || str.length > 80) return;
+  const v = str.split('|').map(Number);
+  if (v.length < 6 || v.some((n) => !Number.isFinite(n)) || v[0] <= p.seq) return;
+  const m = Math.hypot(v[1], v[2]);
+  p.seq = v[0];
+  p.in = m < 0.2 ? [0, 0] : [v[1] / m, v[2] / m];
+  if (v[3] < p.ca) p.ca = v[3]; // the page was reloaded and counts from zero again
+  if (v[4] < p.cb) p.cb = v[4];
+  const a = Math.min(4, v[3] - p.ca),
+    b = Math.min(4, v[4] - p.cb);
+  p.ca = v[3];
+  p.cb = v[4];
+  if (s.pause > 0) return;
+  for (let i = 0; i < a; i++) tapA(s, id, p);
+  for (let i = 0; i < b; i++) tapB(s, id, p, v[5]);
+}
+function tapA(s, id, p) {
+  if (isGhost(s, id)) return s.ph === 'hunt' && haunt(s, id, p, 'flick');
+  if (id !== s.mon) {
+    if (s.ph === 'head' || s.ph === 'hunt') p.lit = !p.lit && p.bat > 0;
+  } else if (s.ph === 'hunt' && !s.fake && s.clock >= s.sniffOk) {
+    s.sniffAt = s.clock;
+    s.sniffOk = s.clock + C.sniffShow + C.sniffWait;
+  }
+}
+function tapB(s, id, p, k) {
+  if (s.ph !== 'hunt') return;
+  if (isGhost(s, id)) return haunt(s, id, p, 'knock');
+  if (id !== s.mon) return;
+  if (s.fake) {
+    if (!s.pop) s.pop = s.clock + C.popOut;
+  } else if (s.clock >= s.hideOk && s.clock >= s.stun && DISGUISES[k]) {
+    const near = living(s).map((i) => s.p[i]).filter((q) => q.room === p.room);
+    const at = fit(p.room, DISGUISES[k], p.x, p.y, near);
+    if (!at) return emit(s, 'nofit', { to: id });
+    s.fake = { room: p.room, k: DISGUISES[k], ...at };
+    s.pop = 0;
+    s.hideAt = s.clock;
+    s.sniffAt = -99;
+    Object.assign(p, at, { mv: 0 });
+  }
+}
+function haunt(s, id, p, k) {
+  if (s.clock < p.wait) return;
+  p.wait = s.clock + C.ghostWait;
+  if (k === 'flick') s.flick[p.room] = s.clock + C.flicker;
+  emit(s, k, { room: p.room });
+}
+const points = (s, t) => Math.floor(Math.min(t, C.hunt) / 10 + 1e-6) * C.perTen;
+function out(s, id, n) {
+  const p = s.p[id];
+  p.alive = false;
+  p.lit = false;
+  p.wait = 0;
+  p.gain = s.ph === 'hunt' ? points(s, s.pt) : 0;
+  p.score += p.gain;
+  if (n) p.caught = 1;
+}
+function finish(s, note) {
+  if (note === 'cancelled') {
+    for (const id of s.seats) (s.p[id].score -= s.p[id].gain), (s.p[id].gain = 0);
+    if (s.p[s.mon] && !s.defer[s.mon]) (s.defer[s.mon] = 1), s.order.push(s.mon);
+    else s.rounds--;
+    s.round--;
+  } else
+    for (const id of living(s)) {
+      const p = s.p[id];
+      p.gain = points(s, s.pt) + C.sunrise;
+      p.score += p.gain;
+    }
+  s.note = note;
+  s.fake = null;
+  phase(s, 'score');
+}
+export function step(s, dt) {
+  dt = Math.min(0.1, Math.max(0, dt));
+  s.clock += dt;
+  s.ev = s.ev.filter((e) => s.clock - e.at < 1.5);
+  if (s.ph === 'lobby') {
+    for (const id of s.seats) if (!s.p[id].on && s.clock - s.p[id].off > C.dropGrace) delete s.p[id];
+    s.seats = s.seats.filter((id) => s.p[id]);
+    return;
+  }
+  if (s.pause > 0) return void (s.pause = Math.max(0, s.pause - dt));
+  s.pt += dt;
+  if (s.ph === 'over') return;
+  if (s.ph === 'score') return void (s.pt >= C.score && nextRound(s));
+  for (const id of s.seats) {
+    const p = s.p[id];
+    if (p.on || !p.alive || s.clock - p.off <= C.dropGrace) continue;
+    if (id === s.mon) return finish(s, 'cancelled');
+    out(s, id);
+  }
+  if (s.ph === 'reveal') return void (s.pt >= C.reveal && phase(s, 'head'));
+  for (const id of s.seats) walk(s, id, s.p[id], dt);
+  if (s.ph === 'head') {
+    if (!living(s).length) return finish(s, 'empty');
+    return void (s.pt >= C.headStart && phase(s, 'hunt'));
+  }
+  if (s.fake) {
+    if (s.pop && s.clock >= s.pop) {
+      s.fake = null;
+      s.pop = 0;
+      s.hideOk = s.clock + C.hideWait;
+      emit(s, 'boo', { room: s.p[s.mon].room });
+    } else if (!s.pop && s.clock - s.hideAt >= C.hideMax - C.popOut) s.pop = s.clock + C.popOut;
+  } else if (s.clock >= s.stun) grab(s);
+  for (const b of s.pend.filter((b) => s.clock >= b.at)) {
+    const taken = s.batts.map((x) => x.room);
+    addBattery(s, pick(s, ROOMS.map((_, i) => i).filter((i) => i !== b.from && !taken.includes(i))));
+  }
+  s.pend = s.pend.filter((b) => s.clock < b.at);
+  s.trail = s.trail.filter((t) => s.clock - t.at < C.sniffTrail);
+  if (!living(s).length) finish(s, 'all');
+  else if (s.pt >= C.hunt - 1e-6) finish(s, 'sunrise');
+}
+function walk(s, id, p, dt) {
+  const [ax, ay] = p.in || [0, 0],
+    ghost = isGhost(s, id),
+    mon = id === s.mon;
+  if (!ghost && !mon) {
+    p.bat = Math.max(0, p.bat - dt / (p.lit ? C.lightOn : C.lightOff));
+    if (!p.bat) p.lit = false;
+  }
+  p.mv = 0;
+  if (!ghost) p.h = [...p.h, [s.clock, p.room, p.x, p.y]].filter((h) => s.clock - h[0] <= C.catchLook + 0.05);
+  if (mon && (s.ph !== 'hunt' || s.fake || s.clock < s.stun)) return;
+  if (ax || ay) {
+    p.d = +Math.atan2(ay, ax).toFixed(2);
+    p.mv = 1;
+    const v = ghost ? C.ghostSpeed : C.playerSpeed * (mon ? C.monsterEdge : 1);
+    if (ghost) float(p, ax * v * dt, ay * v * dt * C.depth);
+    else {
+      const f = s.fake && s.fake.room === p.room ? [s.fake] : [];
+      Object.assign(p, move(p.room, p.x, p.y, ax * v * dt, ay * v * dt * C.depth, f));
+      door(s, p);
+      if (!mon && s.clock - (p.tr || 0) > 0.24) (p.tr = s.clock), s.trail.push({ at: s.clock, room: p.room, x: Math.round(p.x), y: Math.round(p.y), d: p.d });
+    }
+  }
+  if (!ghost && !mon) {
+    const i = s.batts.findIndex((b) => b.room === p.room && Math.abs(b.x - p.x) < 12 && Math.abs(b.y - p.y) < 8);
+    if (i >= 0 && p.bat < 0.98) {
+      s.pend.push({ at: s.clock + C.batteryBack, from: s.batts[i].room });
+      s.batts.splice(i, 1);
+      if (!p.bat) p.lit = true;
+      p.bat = Math.min(1, p.bat + C.batteryGain);
+      emit(s, 'pick', { to: id });
+    }
+  }
+}
+export function float(p, dx, dy) {
+  p.x += dx;
+  p.y += dy;
+  const c = p.room % 3,
+    r = (p.room / 3) | 0;
+  if (p.x < 24) c > 0 ? (p.room--, (p.x = 452)) : (p.x = 24);
+  else if (p.x > 456) c < 2 ? (p.room++, (p.x = 28)) : (p.x = 456);
+  if (p.y < 90) r > 0 ? ((p.room -= 3), (p.y = 212)) : (p.y = 90);
+  else if (p.y > 216) r < 2 ? ((p.room += 3), (p.y = 94)) : (p.y = 216);
+}
+function door(s, p) {
+  const d = doorAt(p.room, p.x, p.y);
+  if (!d || (p.noBack && s.clock < p.noBack.until && p.noBack.side === d.side && p.noBack.room === p.room)) return;
+  const a = arrive(d);
+  Object.assign(p, { room: a.room, x: a.x, y: a.y, h: [], noBack: { room: a.room, side: a.back.side, until: s.clock + C.doorNoReturn } });
+  if (s.clock >= p.safeOk) (p.safe = s.clock + C.doorSafe), (p.safeOk = p.safe + C.doorSafeAgain);
+}
+const touch = (m, room, x, y) => m.room === room && Math.hypot(m.x - x, (m.y - y) * 1.4) < C.catchDist;
+function grab(s) {
+  const m = s.p[s.mon];
+  if (!m.on) return;
+  for (const id of living(s)) {
+    const p = s.p[id];
+    if (s.clock < p.safe || !touch(m, p.room, p.x, p.y)) continue;
+    const then = p.h[0];
+    if (!then || s.clock - then[0] < C.catchLook - 0.04 || !touch(m, then[1], then[2], then[3])) continue;
+    out(s, id, 1);
+    m.gain += C.perCatch;
+    m.score += C.perCatch;
+    s.stun = s.clock + C.catchPause;
+    emit(s, 'caught', { i: s.seats.indexOf(id), room: p.room });
+    return;
+  }
+}
+export const busy = (s) => active(s);
+export function checkpoint(s, extra = {}) {
+  const p = {};
+  for (const id of s.seats) {
+    const { h, in: _, ...q } = s.p[id];
+    p[id] = { ...q, x: +q.x.toFixed(1), y: +q.y.toFixed(1), bat: +q.bat.toFixed(3) };
+  }
+  return JSON.stringify({ ...s, clock: +s.clock.toFixed(2), pt: +s.pt.toFixed(2), p, trail: [], ...extra });
+}
+/** Carry on from another phone's checkpoint. Everybody counts as away until they turn up. */
+export function resume(json, id) {
+  const s = JSON.parse(json);
+  for (const i of s.seats) Object.assign(s.p[i], { h: [], in: null, on: i === id, off: s.clock });
+  s.ref = id;
+  delete s.leaving;
+  if (active(s)) s.pause = C.resumePause;
+  return s;
+}

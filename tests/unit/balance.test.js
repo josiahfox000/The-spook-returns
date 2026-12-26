@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { newGame, join, start, step, input } from '../../src/core/sim.js';
+import { botInput } from '../../src/core/bot.js';
+function lcg(s) { return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
+export function play(n, games, seed = 5) {
+  const rnd = lcg(seed), catches = [], notes = {};
+  for (let g = 0; g < games; g++) {
+    const s = newGame('BOTS', 'p0', g + seed), mem = {};
+    for (let i = 0; i < n; i++) join(s, 'p' + i, { name: 'Bot' + i }), (mem['p' + i] = {});
+    start(s, 'p0');
+    let t = 0, was = '';
+    while (s.ph !== 'over') {
+      if (t++ % 4 === 0) for (const id of s.seats) input(s, id, botInput(s, id, mem[id], rnd));
+      step(s, 1 / 30);
+      if (s.ph === 'score' && was !== 'score') { catches.push(s.p[s.mon].gain / 100); notes[s.note] = (notes[s.note] || 0) + 1; }
+      was = s.ph;
+      assert.ok(t < 60 * 60 * 30, 'game ends');
+    }
+  }
+  return { mean: catches.reduce((a, b) => a + b, 0) / catches.length, rounds: catches.length, notes, catches };
+}
+test('200 bot rounds with 8 players: 3 to 5 catches on average', () => {
+  const r = play(8, 25);
+  console.log(JSON.stringify({ ...r, catches: r.catches.join('') }));
+  assert.equal(r.rounds, 200);
+  assert.ok(r.mean >= 3 && r.mean <= 5, String(r.mean));
+});
+test('small groups finish too', () => { const r = play(3, 5); assert.equal(r.rounds, 15); console.log(r.mean); });
