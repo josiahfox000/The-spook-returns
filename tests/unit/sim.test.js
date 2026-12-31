@@ -80,7 +80,7 @@ test('a touch catches, scores 100, and holds the monster for 2 seconds', () => {
 });
 test('out of reach is out of reach, and a brush of one frame does not count', () => {
   const s = game(), id = prey(s)[0];
-  put(s, id, 0, 260, 170); run(s, 0.5); assert.ok(s.p[id].alive);
+  put(s, id, 0, 240 + C.catchDist + 3, 170); run(s, 0.5); assert.ok(s.p[id].alive);
   put(s, id, 0, 246, 170); run(s, 1 / 30); assert.ok(s.p[id].alive);
   put(s, id, 1, 246, 170); run(s, 0.5); assert.ok(s.p[id].alive, 'next room');
 });
@@ -343,4 +343,16 @@ test('no disguise can block the front door', () => {
   put(s, m, 4, 320, 106); act(s, m, { b: 1, k: DISGUISES.indexOf('armchair') });
   for (let x = 298; x <= 342 && !s.p[a].esc; x += 2) put(s, a, 4, x, 125), act(s, a, { y: -1 }), run(s, 0.8);
   assert.ok(s.p[a].esc, JSON.stringify(s.fake));
+});
+test('the Spook grabs from an arm\'s length, the band only up close', () => {
+  const near = (mode, dx) => {
+    const s = G.newGame('REACH', 'a', 3); for (const i of 'abc') G.join(s, i, { name: i });
+    if (mode) G.setMode(s, 'a', mode); G.start(s, 'a'); s.ph = 'hunt'; s.pt = 0;
+    const m = mode ? s.band[0] : s.p[s.mon], v = s.seats.find((i) => i !== s.mon), p = s.p[v];
+    for (const i of s.seats) Object.assign(s.p[i], { room: i === v ? 1 : 8, x: 240, y: 170, in: null, h: [], safe: 0 }); s.band.forEach((b) => (b.room = 7));
+    Object.assign(m, { room: 1, x: 240 - dx, y: 170, stun: 0 });
+    for (let t = 0; t < 10; t++) { s.idle = 0; G.step(s, 1 / 30); }
+    return !p.alive;
+  };
+  assert.ok(near('', 25)); assert.ok(!near('', 32)); assert.ok(near('ajr', 11)); assert.ok(!near('ajr', 18));
 });

@@ -23,7 +23,8 @@ export const C = {
   monsterEdge: 1.15, // how much faster than a player
   ghostSpeed: 120,
   depth: 0.72, // up/down is foreshortened by the tilted camera
-  catchDist: 14,
+  catchDist: 28, // the Spook's reach
+  bandCatch: 14, // AJR mode: there are three of them, so they have to touch you
   catchPause: 2,
   catchLook: 0.1, // both now and this long ago must touch, so a slower phone gets the benefit of the doubt
   lightOn: 45,

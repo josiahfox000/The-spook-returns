@@ -422,13 +422,14 @@ function door(s, p, ax, ay) {
   Object.assign(p, { room: a.room, x: a.x, y: a.y, h: [], noBack: { room: a.room, side: a.back.side, until: s.clock + C.doorNoReturn } });
   if (s.clock >= p.safeOk) (p.safe = s.clock + C.doorSafe), (p.safeOk = p.safe + C.doorSafeAgain);
 }
-const touch = (m, room, x, y) => m.room === room && Math.hypot(m.x - x, (m.y - y) * 1.4) < C.catchDist;
+const touch = (m, room, x, y, reach) => m.room === room && Math.hypot(m.x - x, (m.y - y) * 1.4) < reach;
 function grab(s, m, by) {
+  const reach = by === undefined ? C.catchDist : C.bandCatch;
   for (const id of living(s)) {
     const p = s.p[id];
-    if (s.clock < p.safe || !touch(m, p.room, p.x, p.y)) continue;
+    if (s.clock < p.safe || !touch(m, p.room, p.x, p.y, reach)) continue;
     const then = p.h[0];
-    if (!then || s.clock - then[0] < C.catchLook - 0.04 || !touch(m, then[1], then[2], then[3])) continue;
+    if (!then || s.clock - then[0] < C.catchLook - 0.04 || !touch(m, then[1], then[2], then[3], reach)) continue;
     out(s, id, 1);
     if (by === undefined) (m.gain += C.perCatch), (m.score += C.perCatch), (s.stun = s.clock + C.catchPause);
     else m.stun = s.clock + C.bandPause;

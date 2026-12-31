@@ -73,7 +73,7 @@ Nine rooms in a 3 by 3 grid. Our own names and characters, nothing taken from Cl
 
 - About 15% faster than players **(my call: the exact number gets tuned)**.
 - Sees whole rooms in dim, cold light. It has no flashlight.
-- **Catches by touch.** After a catch it pauses for 2 seconds, which gives everybody else a chance to run **(my call)**.
+- **Catches by touch**, from about an arm's length (doubled after launch; the AJR band still has to be right on you). After a catch it pauses for 2 seconds, which gives everybody else a chance to run **(my call)**.
 - **Sniff:** shows the footprints of anybody who came through the current room in the last 15 seconds, pointing the way they went. Lasts 5 seconds, then a 20 second wait **(my call on numbers)**.
 - **Shapeshift:** turn into a plant, armchair, grandfather clock, suit of armor, floor lamp or side table.
   - Lasts up to 30 seconds, then a 15 second wait.
