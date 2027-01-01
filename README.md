@@ -22,3 +22,10 @@ Everybody is the Spook once. Survivors get 50 points for each lantern they help 
 - One phone referees and sends the others what they can see over direct links, or through Firebase when a direct link fails. Its checkpoint goes to `rooms/SP-CODE-n/public` every second; if it disappears, the next phone opens `SP-CODE-(n+1)` from that checkpoint.
 - Shares Deep Spot's Firebase project and its published rules, unchanged (`database.rules.json` is a copy).
 - Art and sound are made by code: `node tools/meta.mjs > meta.json && python3 tools/art.py meta.json`, and `python3 tools/sound.py`. Rerun the art after moving doors, windows or furniture.
+
+## Sus House (`/sus/`)
+A separate game that lives in this project for now: a real-life hidden-role game for 4 to 16 phones, played around an actual house. Pick up to 20 rooms, walk to each one and do its phone task. Imposters tap shoulders, cut the lights and drain the oxygen.
+- `src/sus/engine.js` is the rules and every number (`T`), and runs only on the host's phone. `net.js` is Firebase, `minis.js` the 12 tasks, `main.js` the screens, `sound.js` the sounds. Page and styles are in `web/sus`.
+- Uses the same Firebase project and rules, under `rooms/SUS-CODE`. Roles only go to each player's private path and the host's phone.
+- The host's phone referees. If it sleeps, the game pauses and gives the time back; a refresh picks the game up again.
+- Rule tests: `tests/unit/sus.test.js`. `?emu=1` uses the Firebase emulators.

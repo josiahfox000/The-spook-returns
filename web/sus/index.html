@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sus House</title>
+<meta name="description" content="Your house is a spaceship, and somebody aboard is an imposter. A real-life hidden-role game for 4 to 16 phones.">
+<meta name="theme-color" content="#0b1a2a">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta property="og:title" content="Sus House"><meta property="og:description" content="Your house is a spaceship, and somebody aboard is an imposter.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css?v=dev">
+</head>
+<body>
+<main id="home">
+  <img src="icon.svg" alt="" width="150" height="150"><h1>Sus House</h1><p>Your house is a spaceship. Somebody aboard is an imposter.</p>
+  <form onsubmit="return false">
+    <label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false">
+    <label for="code">Got a code?</label><div class="row"><input id="code" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="join" type="button" class="big">Join</button></div>
+    <button id="new" type="button" class="big alt">Start a new game</button>
+    <button id="screen" type="button" class="quiet">Host from a laptop or tablet that isn't playing</button><button id="howhome" type="button" class="quiet">How to play</button>
+  </form>
+</main>
+<main id="game" hidden>
+  <section id="invite"><canvas id="qr" width="176" height="176"></canvas><div><p>Game code</p><strong id="lcode"></strong><button id="share">Send the link</button></div></section>
+  <div id="view"></div>
+</main>
+<div id="mini" hidden role="dialog" aria-labelledby="mtitle"><header><small id="mroom"></small><h2 id="mtitle"></h2><p id="mhint" role="status"></p></header><div id="mbox"></div><button id="mclose" class="quiet">Walk away</button></div>
+<div id="sheet" hidden role="dialog"><div id="sheetin"></div></div>
+<div id="oxy" hidden role="alertdialog" aria-labelledby="oxroom"><p>Oxygen failing. Get to</p><h1 id="oxroom"></h1><b id="oxleft" class="huge" data-until="0"></b><p id="oxn"></p><button id="oxhold" class="big">Hold together</button><p class="dim">Only hold it once you're in that room.</p></div>
+<div id="dark" hidden role="alert"><div id="darkin"></div></div>
+<div id="net" role="status" hidden>The host's phone went to sleep. Ask them to wake it up.</div><div id="toast" role="alert" hidden></div>
+<dialog id="helpbox"><div id="helpin"></div><button id="helpclose" class="big">Got it</button></dialog>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="main.js?v=dev"></script>
+</body>
+</html>
